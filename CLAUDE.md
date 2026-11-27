@@ -105,7 +105,9 @@ Chaque étape donne quelque chose de jouable à tester.
    Coups réglables dans `src/fighters/moves.js` ; touche H = afficher les zones de frappe.
    À reprendre à l'étape 4 : le recul du poing est trop fort pour enchaîner 3 coups (le 3ᵉ rate) →
    réduire le recul des coups 1 et 2 d'un combo.
-3. **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
+3. ✅ **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
+   `src/input/touch.js` (joystick flottant + boutons) ; `src/input/input.js` fusionne clavier et tactile.
+   Ajouter les boutons Garde / Spécial / Super dans `BUTTONS` quand ces actions existeront.
 4. **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».
 5. **IA basique** : l'ordi se déplace, attaque, se protège. 3 niveaux de difficulté.
    → **Version 0.1 jouable** : 1 contre l'ordi, sur PC et mobile.

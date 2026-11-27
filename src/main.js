@@ -1,7 +1,7 @@
 // Point de départ du jeu : on assemble les morceaux et on lance la boucle.
 
 import { startLoop } from './game/loop.js';
-import { createKeyboard } from './input/keyboard.js';
+import { createInput } from './input/input.js';
 import {
   createFighter,
   updateFighter,
@@ -13,9 +13,14 @@ import { resolveAttack, separateFighters, getHitbox } from './game/combat.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createHud } from './ui/hud.js';
+import { setupFullscreen } from './ui/fullscreen.js';
+
+// Pas de menu « clic droit / appui long » sur le jeu.
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+setupFullscreen();
 
 const view = createScene(document.getElementById('game'));
-const keyboard = createKeyboard();
+const controls = createInput();
 const hud = createHud({ leftName: 'Joueur', rightName: 'Punching-ball' });
 
 const player = createFighter({ x: -2.5, z: 0, facing: Math.PI / 2 });
@@ -37,7 +42,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 function update(dt) {
-  const input = keyboard.read();
+  const input = controls.read();
   bufferInput(player, input, dt);
 
   // Micro-pause à l'impact : tout est figé quelques frames.
