@@ -136,7 +136,11 @@ Chaque étape donne quelque chose de jouable à tester.
    Équilibrage : `src/dev/balance.js` (dans la console : `(await import('/src/dev/balance.js')).balance('medium', 40)`).
    Résultat actuel en IA « Député » : chaque perso gagne entre 44 % et 54 %. En « Président », Bardella est
    avantagé (~64 %) et Mélenchon désavantagé (~38 %) → à revoir avec de vrais joueurs.
-8. **Ressenti des coups** (« game feel ») : petite pause à l'impact, tremblement de caméra, effets visuels, sons.
+8. ✅ **Ressenti des coups** (« game feel ») : petite pause à l'impact, tremblement de caméra, effets visuels, sons.
+   Effets : `src/render/effects.js` (étincelles, anneaux, poussière). Sons : `src/audio/sound.js`, tous
+   fabriqués par le code (Web Audio, aucun fichier audio), coupables dans le menu (mémorisé).
+   Caméra : tremblement + zoom (super, K.O., recul si les persos sont loin) dans `scene.js`.
+   Vibration du téléphone sur les coups. Pas encore de musique (à ajouter plus tard).
 9. **2 joueurs sur le même écran** (clavier partagé ou manettes).
 10. **Style visuel définitif** : choix du style (low-poly, cartoon, etc.), vrais modèles 3D des persos et animations, arènes décorées.
 11. **Plus de contenu** : plus de persos, arènes avec objets cassables / armes / dangers, mode tournoi.

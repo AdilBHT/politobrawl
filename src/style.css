@@ -905,3 +905,31 @@ body.super-flash #game canvas {
 @media (max-width: 560px) {
   .overlay .char-info { grid-template-columns: 1fr; }
 }
+
+/* Flash blanc de tout l'écran (K.O., parade) */
+#screen-flash {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+#screen-flash.go {
+  animation: screen-flash 0.25s ease-out;
+}
+
+#screen-flash.go.strong {
+  animation: screen-flash-strong 0.45s ease-out;
+}
+
+@keyframes screen-flash {
+  from { opacity: 0.35; }
+  to { opacity: 0; }
+}
+
+@keyframes screen-flash-strong {
+  from { opacity: 0.8; }
+  to { opacity: 0; }
+}

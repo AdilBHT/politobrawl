@@ -12,7 +12,7 @@ export const ROUNDS_TO_WIN = 2;
 const INTRO_FRAMES = 110;
 const ROUND_OVER_FRAMES = 160;
 
-export function createMatch({ hud, onRoundStart, onMatchOver }) {
+export function createMatch({ hud, onRoundStart, onMatchOver, sfx = () => {} }) {
   const m = {
     phase: 'waiting', // en attente du choix de l'adversaire
 
@@ -30,6 +30,7 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
     hud.setTimer(ROUND_SECONDS);
     hud.setRounds(m.wins, ROUNDS_TO_WIN);
     hud.showMessage(m.round === 3 && m.wins[0] === 1 && m.wins[1] === 1 ? 'MANCHE DÉCISIVE' : `MANCHE ${m.round}`, 1000);
+    sfx('round');
   }
 
   function endRound(winner, reason) {
@@ -44,7 +45,10 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
     }
     hud.setRounds(m.wins, ROUNDS_TO_WIN);
     if (reason === 'ko') hud.showMessage('K.O. !', 1500);
-    else hud.showMessage(winner === -1 ? 'ÉGALITÉ' : 'TEMPS ÉCOULÉ', 1500);
+    else {
+      hud.showMessage(winner === -1 ? 'ÉGALITÉ' : 'TEMPS ÉCOULÉ', 1500);
+      sfx('timeUp');
+    }
   }
 
   return {
@@ -68,7 +72,10 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
       m.phaseFrame++;
 
       if (m.phase === 'intro') {
-        if (m.phaseFrame === INTRO_FRAMES - 30) hud.showMessage('COMBATTEZ !', 900);
+        if (m.phaseFrame === INTRO_FRAMES - 30) {
+          hud.showMessage('COMBATTEZ !', 900);
+          sfx('fight');
+        }
         if (m.phaseFrame >= INTRO_FRAMES) {
           m.phase = 'fight';
           m.phaseFrame = 0;
@@ -79,6 +86,7 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
       if (m.phase === 'fight') {
         m.timer--;
         hud.setTimer(Math.ceil(m.timer / 60));
+        if (m.timer > 0 && m.timer <= 5 * 60 && m.timer % 60 === 0) sfx('tick'); // 5 dernières secondes
         const ko1 = p1.health <= 0;
         const ko2 = p2.health <= 0;
         if (ko1 || ko2) {

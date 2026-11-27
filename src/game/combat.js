@@ -115,6 +115,18 @@ function applyHit(target, info) {
     dz = Math.cos(attacker.facing);
   }
 
+  // Infos pour les effets visuels et sonores : point d'impact, direction, coup lourd ?
+  const fx = {
+    point: {
+      x: target.pos.x - dx * 0.45,
+      y: target.pos.y + Math.max(0.5, Math.min(1.6, move.height ?? 1.1)),
+      z: target.pos.z - dz * 0.45,
+    },
+    dir: { x: dx, z: dz },
+    heavy: knockdown || !move.isNormal,
+  };
+  target.shake = 6; // le perso touché tremble pendant la micro-pause
+
   // --- La cible est-elle en garde, face au coup ? ---
   const towardAttacker = Math.atan2(-dx, -dz);
   const facingHit =
@@ -127,7 +139,7 @@ function applyHit(target, info) {
       if (!info.projectile) stun(attacker, GUARD.parryStun, true);
       target.guardFlash = 12;
       target.parryFlash = true;
-      return { type: 'parry', hitstop: 10, combo: 0 };
+      return { ...fx, type: 'parry', hitstop: 10, combo: 0 };
     }
     // Coup final (ou coup qui casse la garde) : la garde est cassée.
     if (breaksGuard) {
@@ -136,7 +148,7 @@ function applyHit(target, info) {
       stun(target, GUARD.guardBreakStun, true);
       push(target, dx, dz, move.knockback);
       target.hitFlash = 8;
-      return { type: 'guardbreak', hitstop: 8, combo: comboStep };
+      return { ...fx, type: 'guardbreak', hitstop: 8, combo: comboStep };
     }
     // Coup bloqué : pas de dégâts, juste un petit recul.
     target.blockstun = Math.round(move.hitstun * GUARD.blockstunRatio);
@@ -145,7 +157,7 @@ function applyHit(target, info) {
     target.parryFlash = false;
     gainSuper(target, METERS.superGainBlock);
     if (!info.isSuper) gainSuper(attacker, METERS.superGainBlock);
-    return { type: 'block', hitstop: Math.ceil(move.hitstop / 2), combo: 0 };
+    return { ...fx, type: 'block', hitstop: Math.ceil(move.hitstop / 2), combo: 0 };
   }
 
   // --- Touché ! ---
@@ -161,7 +173,7 @@ function applyHit(target, info) {
   // Coup encaissé sans broncher (charge « blindée »)
   const armored =
     target.state === 'attack' && target.attack.move.armor && target.stateFrame <= target.attack.move.startup + target.attack.move.active;
-  if (armored && target.health > 0) return { type: 'armor', hitstop: 5, combo: 0 };
+  if (armored && target.health > 0) return { ...fx, type: 'armor', hitstop: 5, combo: 0 };
 
   target.facing = towardAttacker; // la cible se tourne vers celui qui l'a frappée
   const ko = target.health <= 0;
@@ -174,14 +186,14 @@ function applyHit(target, info) {
     target.vel.y = move.launch ?? 4;
     target.onGround = false;
     target.pos.y = Math.max(target.pos.y, 0.01);
-    if (ko) return { type: 'ko', hitstop: 14, combo: comboStep };
-    return { type: 'hit', hitstop: move.hitstop + 3, combo: comboStep };
+    if (ko) return { ...fx, type: 'ko', hitstop: 14, combo: comboStep };
+    return { ...fx, type: 'hit', hitstop: move.hitstop + 3, combo: comboStep };
   }
 
   if (move.dizzy) stun(target, move.dizzy, true);
   else stun(target, move.hitstun);
   push(target, dx, dz, move.knockback);
-  return { type: 'hit', hitstop: move.hitstop, combo: comboStep };
+  return { ...fx, type: 'hit', hitstop: move.hitstop, combo: comboStep };
 }
 
 // Résout les coups des deux combattants EN MÊME TEMPS : si les deux se

@@ -79,16 +79,40 @@ export function createScene(container) {
   resize();
 
   let orbitAngle = 0;
+  let zoom = 1; // 1 = normal, plus petit = plus près
+  let trauma = 0; // intensité du tremblement (0 à 1), redescend toute seule
+  let shakeTime = 0;
+  const tmp = new THREE.Vector3();
+
+  // Tremblement : petit décalage qui change très vite (sinus de fréquences différentes).
+  function shakeOffset(dtSeconds) {
+    trauma = Math.max(0, trauma - dtSeconds * 1.8);
+    shakeTime += dtSeconds;
+    const amount = trauma * trauma * 0.6; // au carré : les petits chocs tremblent peu
+    return tmp.set(
+      Math.sin(shakeTime * 61) * amount,
+      Math.sin(shakeTime * 47 + 1.3) * amount * 0.7,
+      Math.sin(shakeTime * 53 + 2.1) * amount * 0.5,
+    );
+  }
 
   return {
     scene,
+    camera,
     setArena,
+    // Secoue la caméra (strength de 0 à 1).
+    shake(strength) {
+      trauma = Math.min(1, trauma + strength);
+    },
     // Fait suivre la caméra en douceur vers un point (le milieu des combattants).
-    followCamera(point, dtSeconds) {
+    // targetZoom < 1 rapproche la caméra (supers), > 1 l'éloigne (combattants loin l'un de l'autre).
+    followCamera(point, dtSeconds, targetZoom = 1) {
       const t = 1 - Math.exp(-CAMERA_FOLLOW * dtSeconds);
       cameraTarget.lerp(new THREE.Vector3(point.x, 1, point.z * 0.6), t);
-      camera.position.copy(cameraTarget).add(CAMERA_OFFSET);
+      zoom += (targetZoom - zoom) * (1 - Math.exp(-5 * dtSeconds));
+      camera.position.copy(cameraTarget).addScaledVector(CAMERA_OFFSET, zoom);
       camera.lookAt(cameraTarget);
+      camera.position.add(shakeOffset(dtSeconds));
     },
     // Dans les menus : la caméra tourne lentement autour de l'arène.
     orbitCamera(dtSeconds) {

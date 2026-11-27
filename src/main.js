@@ -26,6 +26,8 @@ import { createBot } from './ai/bot.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createProjectileView } from './render/projectileView.js';
+import { createEffects } from './render/effects.js';
+import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { setupFullscreen } from './ui/fullscreen.js';
@@ -52,6 +54,22 @@ playerView.setColor(player.char.color);
 rivalView.setColor(rival.char.color);
 const projectiles = []; // ondes en vol
 const projectileView = createProjectileView(view.scene);
+const effects = createEffects(view.scene);
+const sound = createSound();
+
+// Vibration du téléphone (seulement sur écran tactile, si le téléphone le permet).
+function vibrate(ms) {
+  if (document.body.classList.contains('touch')) navigator.vibrate?.(ms);
+}
+
+// Flash blanc de tout l'écran (K.O., parade).
+const screenFlash = document.getElementById('screen-flash');
+function flashScreen(strong = false) {
+  screenFlash.classList.remove('go', 'strong');
+  void screenFlash.offsetWidth; // relance l'animation
+  screenFlash.classList.add('go');
+  if (strong) screenFlash.classList.add('strong');
+}
 
 let opponentBrain = createSparring(); // remplacé selon l'adversaire choisi
 
@@ -73,7 +91,12 @@ const game = {
   paused: false,
   inMatch: false,
   showHitboxes: false,
+  superUser: null, // qui lance son super (la caméra se rapproche de lui)
+  koTarget: null, // qui vient d'être mis K.O. (la caméra le suit pendant le ralenti)
 };
+
+// Ce qu'on surveille d'une frame à l'autre pour déclencher sons et poussière.
+const watch = fighters.map(() => ({ onGround: true, attack: null }));
 
 const match = createMatch({
   hud,
@@ -81,14 +104,19 @@ const match = createMatch({
     resetFighter(player, SPAWNS[0]);
     resetFighter(rival, SPAWNS[1]);
     projectiles.length = 0;
+    effects.clear();
     game.hitstop = 0;
     game.slowmo = 0;
     game.superFreeze = 0;
+    game.superUser = null;
+    game.koTarget = null;
   },
   onMatchOver(winner) {
     const title = winner === 0 ? 'VICTOIRE !' : winner === 1 ? 'DÉFAITE…' : 'MATCH NUL';
+    sound.play(winner === 0 ? 'victory' : 'defeat');
     menus.showResult(title);
   },
+  sfx: (name) => sound.play(name),
 });
 
 const menus = createMenus({
@@ -123,6 +151,8 @@ const menus = createMenus({
     game.inMatch = false;
     match.stop();
     projectiles.length = 0;
+    effects.clear();
+    document.body.classList.remove('super-flash');
     hud.clearMessages();
     resetFighter(player, SPAWNS[0]);
     resetFighter(rival, SPAWNS[1]);
@@ -134,6 +164,7 @@ const menus = createMenus({
     playerView.setColor(getCharacter(id).color);
   },
   canPause: () => game.inMatch && match.state.phase !== 'matchOver',
+  sound,
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
@@ -141,13 +172,99 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH' && !e.repeat) game.showHitboxes = !game.showHitboxes;
 });
 
-// Annonces à l'écran selon ce qui vient de se passer.
+// Réaction à un coup : annonce, effets visuels, son, tremblement, vibration.
 function announce(event, attackerSide) {
   const defenderSide = 1 - attackerSide;
+  const playerInvolved = attackerSide === 0 || defenderSide === 0;
+  const { point, dir } = event;
+
   if (event.type === 'parry') hud.callout(defenderSide, 'PARADE !');
   else if (event.type === 'guardbreak') hud.callout(attackerSide, 'GARDE CASSÉE !');
   else if (event.combo >= 2) hud.callout(attackerSide, `${event.combo} COUPS${event.combo >= 3 ? ' !' : ''}`);
-  if (event.type === 'ko') game.slowmo = 60;
+
+  switch (event.type) {
+    case 'hit':
+      effects.play(event.heavy ? 'heavy' : 'hit', point, dir);
+      sound.play(event.heavy ? 'heavy' : 'hit');
+      view.shake(event.heavy ? 0.35 : 0.12);
+      if (playerInvolved) vibrate(event.heavy ? 40 : 15);
+      break;
+    case 'block':
+      effects.play('block', point, dir);
+      sound.play('block');
+      view.shake(0.05);
+      break;
+    case 'parry':
+      effects.play('parry', point, dir);
+      sound.play('parry');
+      view.shake(0.2);
+      flashScreen();
+      if (playerInvolved) vibrate(30);
+      break;
+    case 'guardbreak':
+      effects.play('heavy', point, dir);
+      sound.play('guardbreak');
+      view.shake(0.35);
+      if (playerInvolved) vibrate(50);
+      break;
+    case 'armor':
+      effects.play('block', point, dir);
+      sound.play('armor');
+      view.shake(0.08);
+      break;
+    case 'ko':
+      effects.play('ko', point, dir);
+      sound.play('ko');
+      view.shake(0.7);
+      flashScreen(true);
+      vibrate(150);
+      game.slowmo = 60;
+      game.koTarget = fighters[defenderSide];
+      break;
+  }
+}
+
+// Sons et poussière liés aux mouvements (coups qui partent, sauts, atterrissages...).
+function watchMovement(f, side) {
+  const w = watch[side];
+  // Un coup vient de partir
+  if (f.state === 'attack' && f.attack !== w.attack) {
+    const anim = f.attack.move.anim;
+    if (anim === 'shout') sound.play('shout');
+    else if (anim === 'flash') sound.play('shutter');
+    else if (anim !== 'slam') sound.play(anim === 'punch' ? 'whoosh' : 'whooshHeavy');
+  }
+  w.attack = f.state === 'attack' ? f.attack : null;
+
+  if (f.state === 'attack') {
+    const move = f.attack.move;
+    // Onde de choc : au moment où le perso frappe le sol
+    if (move.anim === 'slam' && f.stateFrame === move.startup + 1) {
+      sound.play('slam');
+      effects.play('slam', f.pos.x, f.pos.z, move.radius);
+      view.shake(0.6);
+    }
+    // Poussière pendant les élans
+    const dash = move.dash;
+    if (dash && f.onGround && f.stateFrame >= dash.from && f.stateFrame <= dash.to && f.stateFrame % 3 === 0) {
+      effects.play('land', f.pos.x, f.pos.z);
+    }
+  }
+
+  // Saut
+  if (w.onGround && !f.onGround && f.vel.y > 5 && f.state === 'free') sound.play('jump');
+  // Atterrissage
+  if (!w.onGround && f.onGround) {
+    if (f.state === 'knockdown' || f.state === 'ko') {
+      sound.play('fall');
+      effects.play('slam', f.pos.x, f.pos.z, 0.8);
+      view.shake(0.15);
+    } else {
+      sound.play('land');
+      effects.play('land', f.pos.x, f.pos.z);
+    }
+  }
+  w.onGround = f.onGround;
 }
 
 function update(dt) {
@@ -170,7 +287,10 @@ function update(dt) {
 
   if (frozen) {
     if (game.superFreeze > 0) {
-      if (--game.superFreeze === 0) document.body.classList.remove('super-flash');
+      if (--game.superFreeze === 0) {
+        document.body.classList.remove('super-flash');
+        game.superUser = null;
+      }
     } else if (game.hitstop > 0) game.hitstop--;
     fighters.forEach(freezeFighter);
     projectiles.forEach((p) => {
@@ -183,6 +303,7 @@ function update(dt) {
   updateFighter(player, playerInput, dt, rival);
   updateFighter(rival, rivalInput, dt, player);
   separateFighters(player, rival);
+  fighters.forEach(watchMovement);
 
   fighters.forEach((f, side) => {
     // Ondes lancées ce tour-ci
@@ -194,7 +315,11 @@ function update(dt) {
     if (f.superStarted) {
       f.superStarted = false;
       game.superFreeze = 32;
+      game.superUser = f;
       document.body.classList.add('super-flash');
+      sound.play('super');
+      effects.play('superAura', f.pos.x, f.pos.z);
+      view.shake(0.15);
       hud.showMessage(f.char.super.name.toUpperCase(), 1100);
       hud.callout(side, 'SUPER !');
     }
@@ -227,15 +352,24 @@ function render(alpha) {
   rivalView.update(rival, alpha, game.showHitboxes ? getHitbox(rival) : null);
 
   if (game.inMatch) {
-    // La caméra vise le milieu des deux combattants.
-    view.followCamera(
-      { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 },
-      dt,
-    );
+    if (game.superUser) {
+      // Lancement d'un super : la caméra se rapproche de celui qui le lance.
+      view.followCamera(game.superUser.pos, dt * 2, 0.6);
+    } else if (game.slowmo > 0 && game.koTarget) {
+      // K.O. : la caméra suit le perso qui tombe, un peu plus près.
+      view.followCamera(game.koTarget.pos, dt, 0.8);
+    } else {
+      // Normal : on vise le milieu des deux combattants, et on recule s'ils sont loin.
+      const dist = Math.hypot(player.pos.x - rival.pos.x, player.pos.z - rival.pos.z);
+      const zoom = Math.max(0.9, Math.min(1.25, 0.9 + (dist - 3) * 0.05));
+      const middle = { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 };
+      view.followCamera(middle, dt, zoom);
+    }
   } else {
     view.orbitCamera(dt); // menus : la caméra tourne autour de l'arène
   }
   projectileView.update(projectiles, alpha);
+  effects.update(dt, view.camera);
   hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
   fighters.forEach((f, side) => hud.setMeters(side, f.special, f.superMeter / METERS.superMax));
   controls.setReady({ special: player.special >= 1, superReady: player.superMeter >= METERS.superMax });
@@ -245,4 +379,4 @@ function render(alpha) {
 startLoop({ update, render });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match, menus };
+window.__game = { player, rival, game, match, menus, sound, effects, view };

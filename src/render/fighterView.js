@@ -136,6 +136,11 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       const y = f.prevPos.y + (f.pos.y - f.prevPos.y) * alpha;
       const z = f.prevPos.z + (f.pos.z - f.prevPos.z) * alpha;
       root.position.set(x, y, z);
+      // Tremblement à l'impact
+      if (f.shake > 0) {
+        root.position.x += (Math.random() - 0.5) * 0.12;
+        root.position.z += (Math.random() - 0.5) * 0.12;
+      }
 
       let df = f.facing - f.prevFacing;
       if (df > Math.PI) df -= Math.PI * 2;

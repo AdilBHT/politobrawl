@@ -68,6 +68,7 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     superMeter: 0, // jauge du super (0 à 100, se remplit en donnant et recevant des coups)
     pendingProjectile: null, // onde à lancer (le jeu la crée)
     superStarted: false, // vient de lancer son super (le jeu affiche l'effet)
+    shake: 0, // frames de tremblement après un coup reçu (affichage)
     state: 'free',
     stateFrame: 0, // nombre de frames passées dans l'état actuel
     attack: null, // { name, move, hasHit, comboStep }
@@ -123,6 +124,7 @@ export function bufferInput(f, input, dt, frozen = false) {
 
 // Fige le combattant pendant une micro-pause (pas de saccade à l'affichage).
 export function freezeFighter(f) {
+  if (f.shake > 0) f.shake--;
   f.prevPos.x = f.pos.x;
   f.prevPos.y = f.pos.y;
   f.prevPos.z = f.pos.z;

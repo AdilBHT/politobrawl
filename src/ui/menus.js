@@ -15,7 +15,7 @@ const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD']);
 
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
-export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena, onPreviewCharacter, canPause }) {
+export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena, onPreviewCharacter, canPause, sound }) {
   const screens = {};
   document.querySelectorAll('.screen').forEach((el) => {
     screens[el.id.replace('screen-', '')] = el;
@@ -46,8 +46,17 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
   function back() {
     if (current === 'pause') return resume();
     if (history.length === 0) return;
+    sound.play('uiBack');
     show(history.pop(), { remember: false });
   }
+
+  // Bouton « Son : activé / coupé »
+  function refreshSoundLabels() {
+    document.querySelectorAll('.sound-toggle').forEach((b) => {
+      b.textContent = sound.enabled ? 'Son : activé' : 'Son : coupé';
+    });
+  }
+  refreshSoundLabels();
 
   function goHome() {
     inMatch = false;
@@ -188,6 +197,10 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
     restart: () => startMatch(lastMatch),
     quit: goHome,
     rematch: () => startMatch(lastMatch),
+    'toggle-sound': () => {
+      sound.setEnabled(!sound.enabled);
+      refreshSoundLabels();
+    },
     'change-character': () => {
       inMatch = false;
       history = ['title'];
@@ -198,6 +211,13 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
 
   document.querySelectorAll('.screen button[data-action]').forEach((b) => {
     b.addEventListener('click', () => actions[b.dataset.action]());
+  });
+  // Petit son à chaque choix validé, et au passage d'un bouton à l'autre.
+  document.querySelectorAll('.screen').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('button:not(.back)')) sound.play('uiSelect');
+    });
+    el.addEventListener('focusin', () => sound.play('uiMove'));
   });
   document.querySelectorAll('.screen button[data-level]').forEach((b) => {
     b.addEventListener('click', () => {
