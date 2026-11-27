@@ -9,6 +9,15 @@
 
 import { CHARACTERS, getCharacter, randomCharacter } from '../fighters/characters.js';
 import { ARENAS, randomArena } from '../render/arenas.js';
+import {
+  createTournament,
+  currentOpponent,
+  recordResult,
+  retry,
+  loadTrophies,
+  ROUND_NAMES,
+  ROUND_LEVELS,
+} from '../game/tournament.js';
 
 const PREV_KEYS = new Set(['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA']);
 const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD']);
@@ -39,6 +48,7 @@ export function createMenus({
   const choice = { mode: 'cpu', level: 'medium', p1: 'random', p2: 'random', arena: 'random' };
   let selecting = 'p1'; // en mode 2 joueurs : quel joueur choisit son combattant
   let lastMatch = null; // réglages du dernier match lancé (pour la revanche)
+  let tour = null; // tournoi en cours
 
   // --- Affichage des écrans ---
   function show(name, { remember = true } = {}) {
@@ -46,7 +56,7 @@ export function createMenus({
     Object.values(screens).forEach((el) => el.classList.remove('show'));
     current = name;
     document.body.classList.toggle('menu-open', name !== null);
-    document.body.classList.toggle('in-menu', !inMatch);
+    document.body.classList.toggle('in-menu', !inMatch || name === 'bracket'); // (cache les barres de vie)
     if (name) {
       screens[name].classList.add('show');
       const first = screens[name].querySelector('button.selected:not([disabled])') ||
@@ -59,6 +69,7 @@ export function createMenus({
         document.getElementById('select-title').className = choice.mode === 'versus' ? `for-${selecting}` : '';
       }
       if (name === 'versus') refreshPads();
+      if (name === 'bracket') renderBracket();
     }
   }
 
@@ -212,6 +223,13 @@ export function createMenus({
   makeCard(arenaCards, { id: 'random', title: 'Au hasard', subtitle: 'Surprise !', color: 'conic-gradient(#b3262e, #29d3ff, #2f8f4e, #b3262e)', onPick: pickArena });
 
   function pickCharacter(id) {
+    if (choice.mode === 'tournament') {
+      const playerId = id === 'random' ? randomCharacter().id : id;
+      tour = createTournament(playerId, CHARACTERS.map((c) => c.id));
+      history = [];
+      show('bracket', { remember: false });
+      return;
+    }
     if (choice.mode === 'versus' && selecting === 'p1') {
       choice.p1 = id;
       selecting = 'p2';
@@ -221,6 +239,84 @@ export function createMenus({
     if (choice.mode === 'versus') choice.p2 = id;
     else choice.p1 = id;
     show('arena');
+  }
+
+  // --- Tournoi : affichage du tableau ---
+  function renderBracket() {
+    const name = (id) => getCharacter(id).name;
+    const title = document.getElementById('bracket-title');
+    const msg = document.getElementById('bracket-msg');
+    const fight = document.getElementById('bracket-fight');
+    const quit = document.getElementById('bracket-quit');
+    const me = tour.playerId;
+
+    if (tour.status === 'champion') {
+      title.textContent = 'Champion !';
+      msg.textContent = `${name(me)} remporte le tournoi ! Tournois gagnés : ${loadTrophies().length}`;
+      fight.style.display = 'none';
+      quit.textContent = 'Menu principal';
+    } else if (tour.status === 'lost') {
+      title.textContent = 'Éliminé…';
+      msg.textContent = `${ROUND_NAMES[tour.round]} perdue contre ${name(currentOpponent(tour))}. On retente ?`;
+      fight.style.display = '';
+      fight.textContent = 'Réessayer';
+      quit.textContent = 'Abandonner';
+    } else {
+      const levelName = { easy: 'Stagiaire', medium: 'Député', hard: 'Président' }[ROUND_LEVELS[tour.round]];
+      title.textContent = 'Tournoi';
+      msg.textContent = `${ROUND_NAMES[tour.round]} : ${name(me)} contre ${name(currentOpponent(tour))} (niveau ${levelName})`;
+      fight.style.display = '';
+      fight.textContent = 'Combattre !';
+      quit.textContent = 'Abandonner';
+    }
+
+    // Colonnes : quarts, demies, finale, champion
+    const bracket = document.getElementById('bracket');
+    bracket.innerHTML = '';
+    ['Quarts', 'Demies', 'Finale', 'Champion'].forEach((label, r) => {
+      const col = document.createElement('div');
+      col.className = 'bracket-col';
+      const h = document.createElement('h3');
+      h.textContent = label;
+      col.appendChild(h);
+      tour.rounds[r].forEach((id, i) => {
+        const cell = document.createElement('div');
+        cell.className = 'bracket-cell';
+        if (i % 2 === 0 && r < 3) cell.classList.add('pair-top');
+        if (id) {
+          const next = tour.rounds[r + 1];
+          const out = next && next[Math.floor(i / 2)] && next[Math.floor(i / 2)] !== id;
+          if (out) cell.classList.add('out');
+          if (id === me) cell.classList.add('me');
+          if (portraits[id]) {
+            const img = document.createElement('img');
+            img.src = portraits[id];
+            img.alt = '';
+            cell.appendChild(img);
+          }
+          const span = document.createElement('span');
+          span.textContent = name(id);
+          cell.appendChild(span);
+        } else {
+          cell.classList.add('empty');
+          cell.textContent = '?';
+        }
+        col.appendChild(cell);
+      });
+      bracket.appendChild(col);
+    });
+  }
+
+  function startTournamentMatch() {
+    if (tour.status === 'lost') retry(tour);
+    startMatch({
+      mode: 'tournament',
+      level: ROUND_LEVELS[tour.round],
+      p1: tour.playerId,
+      p2: currentOpponent(tour),
+      arena: randomArena().id,
+      roundName: ROUND_NAMES[tour.round],
+    });
   }
 
   // Liste des manettes branchées (écran 2 joueurs)
@@ -249,6 +345,13 @@ export function createMenus({
       selecting = 'p1';
       show('select');
     },
+    tournament: () => {
+      choice.mode = 'tournament';
+      selecting = 'p1';
+      show('select');
+    },
+    'tournament-fight': () => startTournamentMatch(),
+    'tournament-quit': goHome,
     versus: () => {
       choice.mode = 'versus';
       show('versus');
@@ -332,6 +435,12 @@ export function createMenus({
   show('title', { remember: false });
 
   return {
+    // Fin d'un match du tournoi : on met le tableau à jour.
+    tournamentMatchOver(playerWon) {
+      recordResult(tour, playerWon);
+      history = [];
+      show('bracket', { remember: false });
+    },
     showResult(title) {
       screens.result.querySelector('.result-title').textContent = title;
       history = [];

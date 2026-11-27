@@ -53,6 +53,10 @@ Roster actuel (validé avec l'utilisateur), données dans `src/fighters/characte
 | Le Pen | La Forteresse (lente, solide) | Charge frontale (ne peut pas être interrompue) | Le Grand Rassemblement : onde au sol autour (on l'évite en sautant) | Inébranlable : recule moins |
 | Mélenchon | Le Tribun (distance) | Coup de gueule : onde sonore | Révolution citoyenne : onde géante qui casse la garde | Tribun : super se remplit plus vite |
 | Bardella | Le Jeune Premier (rapide, fragile) | Selfie flash : élan + étourdit | Buzz viral : rafale de 5 coups | Hyperactif : spécial se recharge plus vite |
+| Attal | Le Premier de la classe (rapide, technique) | Contre-proposition : posture de contre qui riposte | Remaniement : téléportation dans le dos + coup | Premier de la classe : coup final des combos plus fort |
+| Retailleau | Le Gardien de l'ordre (lent, puissant) | Tolérance zéro : coup de massue qui casse la garde | Interpellation : saisie imparable, projette derrière | Fermeté : reste sonné moins longtemps |
+| Glucksmann | L'Intellectuel (distance) | Plaidoyer européen : couronne d'étoiles boomerang | Ode à la joie : 3 boomerangs en éventail | Diplomate : bloquer remplit le super, spécial plus rapide |
+| Tondelier | La Militante (piège, endurance) | Pousse verte : piège au sol qui étourdit | Marée verte : vague au ras du sol (à sauter) | Énergie renouvelable : récupère lentement de la vie |
 
 - **Jauge Spécial** (violette) : se recharge en 6 s. **Jauge Super** (dorée, 0-100) : se remplit en donnant et en recevant des coups. Lancer un super = arrêt sur image + nom du super à l'écran.
 - On peut enchaîner un poing / pied qui touche directement sur le spécial ou le super.
@@ -153,6 +157,12 @@ Chaque étape donne quelque chose de jouable à tester.
     `src/render/figure.js` : figurines (squelette d'articulations, coiffures, visages, poses calculées par le code).
     `src/render/toon.js` : matériaux 3 tons + contours. `src/render/portraits.js` : portraits des cartes du menu.
     Apparence de chaque perso : champ `look` dans `characters.js`. Caméra plus proche sur petit écran.
-11. **Plus de contenu** : plus de persos, arènes avec objets cassables / armes / dangers, mode tournoi.
+11. ✅ **Plus de contenu** : plus de persos, arènes avec objets cassables / armes / dangers, mode tournoi.
+    8 persos (équilibrés par simulation : 40-60 % de victoires en Député et Président).
+    `src/game/props.js` + `src/render/propsView.js` : caisses cassables, bonus (croissant +15 PV, café = spécial,
+    mégaphone = +35 super), dangers propres à chaque arène annoncés par un cercle rouge. Option « Objets & dangers »
+    sur l'écran des arènes. Les bonus remplacent les « armes » prévues au départ (plus simple à lire).
+    `src/game/tournament.js` : tournoi à 8 (quarts Stagiaire → demies Député → finale Président), réessai après
+    défaite, trophées mémorisés.
 12. **Multijoueur en ligne** : salon, lien d'invitation à partager, combat à distance.
 13. **Finitions** : mise en ligne, installable sur téléphone (PWA), options (volume, qualité graphique), avertissement satire.

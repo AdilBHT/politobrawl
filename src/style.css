@@ -1028,3 +1028,95 @@ body.touch .touch-only {
     height: 52px;
   }
 }
+
+/* ---------- Tournoi : tableau ---------- */
+
+.overlay .bracket {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+  align-items: center;
+}
+
+.overlay .bracket-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 6px;
+  height: 100%;
+}
+
+.overlay .bracket-col h3 {
+  margin: 0 0 2px;
+  text-align: center;
+}
+
+.overlay .bracket-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(30, 34, 50, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 34px;
+}
+
+.overlay .bracket-cell.pair-top {
+  margin-top: 6px;
+}
+
+.overlay .bracket-cell img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #445;
+}
+
+.overlay .bracket-cell.me {
+  border-color: #ffe066;
+  box-shadow: 0 0 10px rgba(255, 224, 102, 0.5);
+}
+
+.overlay .bracket-cell.out {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.overlay .bracket-cell.empty {
+  justify-content: center;
+  opacity: 0.5;
+}
+
+@media (max-height: 500px), (max-width: 600px) {
+  .overlay .bracket { gap: 4px; }
+  .overlay .bracket-cell { font-size: 11px; padding: 2px 4px; min-height: 24px; gap: 3px; }
+  .overlay .bracket-cell img { width: 18px; height: 18px; }
+  .overlay .bracket-col { gap: 2px; }
+}
+
+/* Petits écrans (téléphone à l'horizontale) : menus encore plus compacts */
+@media (max-height: 500px) {
+  .overlay h1.logo { font-size: 34px; }
+  .overlay .subtitle { margin: 2px 0 8px; font-size: 13px; }
+  .overlay .choices.column { gap: 4px; }
+  .overlay .choices.column button { padding: 5px 14px; font-size: 14px; }
+  .overlay .disclaimer { margin-top: 6px; font-size: 10px; }
+  .overlay .bracket { margin-bottom: 8px; }
+  .overlay .bracket-col h3 { font-size: 11px; margin: 0; }
+  .overlay .bracket-cell { min-height: 20px; }
+  .overlay .bracket-cell.pair-top { margin-top: 3px; }
+}
+
+@media (max-height: 500px) {
+  #screen-bracket h2 { margin-bottom: 2px; font-size: 18px; }
+  #screen-bracket .subtitle { margin: 0 0 4px; font-size: 12px; }
+  .overlay .bracket-col { gap: 1px; }
+  .overlay .bracket-cell { min-height: 17px; font-size: 10px; padding: 1px 4px; }
+  .overlay .bracket-cell img { width: 15px; height: 15px; }
+  .overlay .bracket-cell.pair-top { margin-top: 2px; }
+  #screen-bracket .choices button { padding: 5px 14px; font-size: 14px; }
+}

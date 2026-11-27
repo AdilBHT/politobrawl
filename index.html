@@ -55,6 +55,7 @@
         <p class="subtitle">Le combat politique, au sens propre.</p>
         <div class="choices column">
           <button type="button" data-action="vs-cpu">Contre l'ordi</button>
+          <button type="button" data-action="tournament">Tournoi</button>
           <button type="button" data-action="training" class="secondary">Entraînement</button>
           <button type="button" data-action="versus">2 joueurs</button>
           <button type="button" disabled class="secondary">En ligne <small>bientôt</small></button>
@@ -62,7 +63,7 @@
           <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
         </div>
         <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
-        <p class="version">v0.6</p>
+        <p class="version">v0.7</p>
       </div>
     </section>
 
@@ -138,6 +139,19 @@
           <button type="button" data-action="toggle-props" class="secondary props-toggle">Objets &amp; dangers : oui</button>
         </div>
         <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
+    <!-- Tournoi : tableau des matchs (rempli par le code) -->
+    <section id="screen-bracket" class="overlay screen">
+      <div class="panel wide">
+        <h2 id="bracket-title">Tournoi</h2>
+        <p class="subtitle" id="bracket-msg"></p>
+        <div class="bracket" id="bracket"></div>
+        <div class="choices row">
+          <button type="button" data-action="tournament-fight" id="bracket-fight">Combattre !</button>
+          <button type="button" data-action="tournament-quit" class="secondary" id="bracket-quit">Abandonner</button>
+        </div>
       </div>
     </section>
 

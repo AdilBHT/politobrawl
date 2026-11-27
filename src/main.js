@@ -142,6 +142,11 @@ const match = createMatch({
     game.koTarget = null;
   },
   onMatchOver(winner) {
+    if (game.mode === 'tournament') {
+      sound.play(winner === 0 ? 'victory' : 'defeat');
+      menus.tournamentMatchOver(winner === 0);
+      return;
+    }
     let title;
     if (game.mode === 'versus') {
       title = winner === -1 ? 'MATCH NUL' : `JOUEUR ${winner + 1} GAGNE !`;
@@ -157,7 +162,7 @@ const match = createMatch({
 
 const menus = createMenus({
   // Lance un match avec les réglages choisis dans les menus.
-  onStart({ mode, level, p1, p2, arena }) {
+  onStart({ mode, level, p1, p2, arena, roundName }) {
     const c1 = getCharacter(p1);
     const c2 = getCharacter(p2);
     setCharacter(player, c1);
@@ -180,7 +185,7 @@ const menus = createMenus({
       hud.setNames(c1.name, `${c2.name} · entraînement`);
     } else {
       opponentBrain = createBot(level);
-      hud.setNames(c1.name, `${c2.name} · ${opponentBrain.label}`);
+      hud.setNames(c1.name, `${c2.name} · ${roundName ?? opponentBrain.label}`);
     }
     game.paused = false;
     game.inMatch = true;
