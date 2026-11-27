@@ -1,10 +1,7 @@
 // Affichage par-dessus le jeu (HTML) : barres de vie, chrono, manches,
-// messages au centre, annonces de chaque côté (combo, parade...) et écran de fin.
+// messages au centre et annonces de chaque côté (combo, parade...).
 
-export function createHud({ leftName, rightName }) {
-  document.querySelector('#bar-left .name').textContent = leftName;
-  document.querySelector('#bar-right .name').textContent = rightName;
-
+export function createHud() {
   const makeBar = (id) => ({
     fill: document.querySelector(`#${id} .fill`),
     trail: document.querySelector(`#${id} .trail`),
@@ -16,7 +13,6 @@ export function createHud({ leftName, rightName }) {
   const bars = [makeBar('bar-left'), makeBar('bar-right')];
   const timer = document.getElementById('timer');
   const message = document.getElementById('message');
-  const result = document.getElementById('result');
   let messageTimeout = null;
   let lastTimer = null;
 
@@ -78,17 +74,10 @@ export function createHud({ leftName, rightName }) {
       document.querySelector('#bar-left .name').textContent = left;
       document.querySelector('#bar-right .name').textContent = right;
     },
-    showResult(title, { onRematch, onChange }) {
-      result.querySelector('h1').textContent = title;
-      result.classList.add('show');
-      result.querySelector('.rematch').onclick = onRematch;
-      result.querySelector('.change').onclick = onChange;
-    },
-    hideResult() {
-      result.classList.remove('show');
-    },
-    get resultVisible() {
-      return result.classList.contains('show');
+    // Efface les messages en cours (en quittant un match).
+    clearMessages() {
+      message.classList.remove('show');
+      bars.forEach((bar) => bar.callout.classList.remove('show'));
     },
   };
 }

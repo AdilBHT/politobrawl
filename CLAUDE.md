@@ -118,7 +118,10 @@ Chaque étape donne quelque chose de jouable à tester.
    `src/ui/difficultyMenu.js` (+ mode Entraînement). Les coups simultanés comptent tous les deux
    (`resolveExchange` dans `combat.js`).
    Résultats de simulation : un joueur qui tape sans se protéger bat le Stagiaire, perd contre Député et Président.
-6. **Menus** : écran titre, choix du perso, choix de l'arène, pause, revanche.
+6. ✅ **Menus** : écran titre, choix du perso, choix de l'arène, pause, revanche.
+   `src/ui/menus.js` (navigation clavier : flèches/ZQSD, Entrée/Espace, Échap = retour/pause).
+   Persos provisoires (4 couleurs) dans `src/fighters/roster.js` → à remplacer à l'étape 7.
+   3 arènes dans `src/render/arenas.js` : Hémicycle, Plateau Télé, Marché (formes simples).
 7. **Personnages uniques** : 4 premiers persos avec stats, spécial, super, passif propres. Jauge spéciale et jauge super.
 8. **Ressenti des coups** (« game feel ») : petite pause à l'impact, tremblement de caméra, effets visuels, sons.
 9. **2 joueurs sur le même écran** (clavier partagé ou manettes).

@@ -95,6 +95,9 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
   scene.add(root);
 
   return {
+    setColor(hex) {
+      bodyMat.color.set(hex);
+    },
     // alpha : position entre le pas précédent et l'actuel (0 à 1)
     update(f, alpha, hitbox = null) {
       const x = f.prevPos.x + (f.pos.x - f.prevPos.x) * alpha;

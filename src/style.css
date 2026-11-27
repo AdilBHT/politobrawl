@@ -45,13 +45,15 @@ body {
 }
 
 #timer {
-  flex: 0 0 auto;
   min-width: 56px;
   text-align: center;
-  font-size: 36px;
+  font-size: 32px;
   font-weight: 900;
   line-height: 1;
-  padding-top: 14px;
+  margin-top: 8px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(15, 18, 28, 0.6);
   font-variant-numeric: tabular-nums;
 }
 
@@ -181,18 +183,22 @@ body {
   animation: pop var(--duration, 1.2s) ease-out forwards;
 }
 
-/* ---------- Écrans par-dessus le jeu (choix de l'adversaire, fin de match) ---------- */
+/* ---------- Menus (écrans par-dessus le jeu) ---------- */
 
 .overlay {
   display: none;
   position: fixed;
   inset: 0;
   z-index: 5;
-  align-items: center;
-  justify-content: center;
-  background: rgba(10, 12, 20, 0.6);
-  padding: 16px;
+  background: rgba(10, 12, 20, 0.62);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-y: auto;
+}
+
+/* Écrans du menu principal : fond moins sombre pour voir l'arène tourner */
+body.in-menu .overlay {
+  background: linear-gradient(rgba(10, 12, 20, 0.35), rgba(10, 12, 20, 0.7));
 }
 
 .overlay.show {
@@ -200,10 +206,16 @@ body {
 }
 
 .overlay .panel {
+  margin: auto; /* centré, mais défile correctement si l'écran est trop petit */
   text-align: center;
   color: #fff;
-  max-width: 640px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  max-width: 560px;
   width: 100%;
+}
+
+.overlay .panel.wide {
+  max-width: 900px;
 }
 
 .overlay h1 {
@@ -215,55 +227,93 @@ body {
   -webkit-text-stroke: 2px #2b1d00;
 }
 
-.overlay h2 {
+.overlay h1.logo {
   margin: 0;
-  font-size: clamp(30px, 6vw, 56px);
+  font-size: clamp(44px, 10vw, 104px);
+  letter-spacing: 2px;
+  line-height: 1;
+  font-style: italic;
+}
+
+.overlay h1.logo span {
+  color: #ff6b5a;
+}
+
+.overlay h2 {
+  margin: 0 0 16px;
+  font-size: clamp(24px, 4.5vw, 40px);
   font-weight: 900;
-  letter-spacing: 4px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
   color: #ffe066;
-  -webkit-text-stroke: 1.5px #2b1d00;
+  -webkit-text-stroke: 1px #2b1d00;
+}
+
+.overlay h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #ffe066;
 }
 
 .overlay .subtitle {
-  margin: 4px 0 18px;
+  margin: 6px 0 20px;
   font-size: 16px;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .overlay .choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
 }
 
-.overlay .choices.row {
+.overlay .choices.column {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: column;
+  max-width: 320px;
+  margin: 0 auto;
 }
 
 .overlay button {
   font: inherit;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 800;
-  padding: 12px 24px;
+  padding: 12px 22px;
   border-radius: 12px;
   border: 3px solid #fff;
   background: #3b6fd8;
   color: #fff;
   cursor: pointer;
   touch-action: manipulation;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: transform 0.08s, filter 0.08s;
 }
 
-.overlay button:hover,
+.overlay button:hover:not([disabled]),
 .overlay button:focus-visible {
   filter: brightness(1.15);
+  transform: scale(1.03);
   outline: none;
 }
 
+.overlay button:focus-visible {
+  box-shadow: 0 0 0 4px #ffe066;
+}
+
+.overlay button:active:not([disabled]) {
+  transform: scale(0.97);
+}
+
 .overlay button.secondary {
-  background: rgba(120, 120, 140, 0.8);
+  background: rgba(70, 76, 100, 0.85);
   font-size: 16px;
+}
+
+.overlay button[disabled] {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .overlay button b,
@@ -278,15 +328,151 @@ body {
   margin-top: 2px;
 }
 
-.overlay .hint {
-  margin-top: 12px;
-  font-size: 13px;
-  opacity: 0.7;
+.overlay button[disabled] small {
+  display: inline;
+  margin-left: 6px;
 }
 
-body.touch .overlay .hint,
-body.touch .overlay .key {
+.overlay button.back {
+  margin-top: 16px;
+  background: transparent;
+  font-size: 15px;
+  padding: 8px 20px;
+}
+
+/* Cartes : combattants et arènes */
+.overlay .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.overlay .card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 10px;
+  background: rgba(30, 34, 50, 0.85);
+}
+
+.overlay .card.selected {
+  border-color: #ffe066;
+}
+
+.overlay .card .swatch {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 -8px 12px rgba(0, 0, 0, 0.25);
+}
+
+.overlay .disclaimer {
+  margin: 18px auto 0;
+  max-width: 420px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.overlay .version {
+  margin: 4px 0 0;
+  font-size: 11px;
+  opacity: 0.5;
+}
+
+/* Comment jouer */
+.overlay .howto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+  text-align: left;
+  background: rgba(20, 24, 36, 0.75);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.overlay .howto table {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+}
+
+.overlay .howto th {
+  text-align: left;
+  padding: 3px 10px 3px 0;
+  white-space: nowrap;
+}
+
+.overlay .howto td {
+  padding: 3px 0;
+  opacity: 0.9;
+}
+
+.overlay .howto ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Écrans peu hauts (téléphone à l'horizontale) : tout en plus compact */
+@media (max-height: 500px) {
+  .overlay h1.logo { font-size: 44px; }
+  .overlay h2 { font-size: 22px; margin-bottom: 10px; }
+  .overlay .subtitle { margin: 4px 0 10px; font-size: 14px; }
+  .overlay button { font-size: 16px; padding: 8px 16px; }
+  .overlay button.secondary { font-size: 14px; }
+  .overlay .choices { gap: 6px; }
+  .overlay .cards { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .overlay .card { padding: 8px; gap: 4px; }
+  .overlay .card .swatch { width: 36px; height: 36px; }
+  .overlay .disclaimer { margin-top: 10px; }
+  .overlay .howto { padding: 10px; gap: 10px; }
+  .overlay .howto table, .overlay .howto ul { font-size: 13px; }
+}
+
+/* ---------- Ce qui est caché selon la situation ---------- */
+
+/* Dans le menu principal (pas de combat) : pas de barres de vie ni d'aide */
+body.in-menu #hud {
   display: none;
+}
+
+/* Un menu est ouvert : les commandes tactiles sont désactivées */
+body.menu-open #touch,
+body.menu-open #pause-button {
+  display: none !important;
+}
+
+/* Dans les menus, le bouton plein écran va dans le coin pour ne rien cacher */
+body.menu-open #fullscreen {
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+  transform: none;
+}
+
+#pause-button {
+  pointer-events: auto;
+  margin: 6px auto 0;
+  display: block;
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  background: rgba(20, 20, 30, 0.5);
+  color: #fff;
+  font: 900 13px system-ui, sans-serif;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+#hud .center {
+  flex: 0 0 auto;
+  text-align: center;
 }
 
 @keyframes pop {
@@ -443,6 +629,7 @@ body.touch.can-fullscreen #fullscreen {
 
 #fullscreen {
   position: fixed;
+  z-index: 6;
   bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);

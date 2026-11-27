@@ -6,7 +6,7 @@
     <title>Politobrawl</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body class="in-menu">
     <div id="game"></div>
 
     <div id="hud">
@@ -17,7 +17,10 @@
           <div class="rounds"></div>
           <div class="callout"></div>
         </div>
-        <div id="timer">60</div>
+        <div class="center">
+          <div id="timer">60</div>
+          <button id="pause-button" type="button" aria-label="Pause">II</button>
+        </div>
         <div class="bar right" id="bar-right">
           <div class="name"></div>
           <div class="track"><div class="trail"></div><div class="fill"></div></div>
@@ -27,35 +30,114 @@
       </div>
       <div id="message"></div>
       <div class="help">
-        <b>POLITOBRAWL</b> v0.1 · ZQSD : bouger · Espace : sauter · J : poing · K : pied · Shift : garde · H : zones de frappe
+        ZQSD : bouger · Espace : sauter · J : poing · K : pied · Shift : garde · Échap : pause
       </div>
     </div>
 
-    <!-- Choix de l'adversaire (sera remplacé par les vrais menus à l'étape 6) -->
-    <div id="difficulty" class="overlay show">
+    <!-- ================= MENUS ================= -->
+
+    <!-- Écran titre -->
+    <section id="screen-title" class="overlay screen">
       <div class="panel">
-        <h2>POLITOBRAWL</h2>
-        <p class="subtitle">Choisis ton adversaire</p>
+        <h1 class="logo">POLITO<span>BRAWL</span></h1>
+        <p class="subtitle">Le combat politique, au sens propre.</p>
+        <div class="choices column">
+          <button type="button" data-action="vs-cpu">Contre l'ordi</button>
+          <button type="button" data-action="training" class="secondary">Entraînement</button>
+          <button type="button" disabled class="secondary">2 joueurs <small>bientôt</small></button>
+          <button type="button" disabled class="secondary">En ligne <small>bientôt</small></button>
+          <button type="button" data-action="howto" class="secondary">Comment jouer</button>
+        </div>
+        <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
+        <p class="version">v0.2</p>
+      </div>
+    </section>
+
+    <!-- Choix de la difficulté -->
+    <section id="screen-level" class="overlay screen">
+      <div class="panel">
+        <h2>Choisis ton adversaire</h2>
         <div class="choices">
-          <button type="button" data-level="easy"><b>Stagiaire</b><small>facile<span class="key"> · touche 1</span></small></button>
-          <button type="button" data-level="medium"><b>Député</b><small>moyen<span class="key"> · touche 2</span></small></button>
-          <button type="button" data-level="hard"><b>Président</b><small>difficile<span class="key"> · touche 3</span></small></button>
-          <button type="button" data-level="training" class="secondary"><b>Entraînement</b><small>il ne bouge pas<span class="key"> · touche 4</span></small></button>
+          <button type="button" data-level="easy"><b>Stagiaire</b><small>facile</small></button>
+          <button type="button" data-level="medium"><b>Député</b><small>moyen</small></button>
+          <button type="button" data-level="hard"><b>Président</b><small>difficile</small></button>
         </div>
+        <button type="button" class="back">Retour</button>
       </div>
-    </div>
+    </section>
 
-    <!-- Écran de fin de match -->
-    <div id="result" class="overlay">
-      <div class="panel">
-        <h1></h1>
-        <div class="choices row">
-          <button type="button" class="rematch">Revanche</button>
-          <button type="button" class="change secondary">Changer d'adversaire</button>
-        </div>
-        <p class="hint">Entrée : revanche · Échap : changer d'adversaire</p>
+    <!-- Choix du personnage (cartes générées par le code) -->
+    <section id="screen-select" class="overlay screen">
+      <div class="panel wide">
+        <h2>Choisis ton combattant</h2>
+        <div class="cards" id="character-cards"></div>
+        <button type="button" class="back">Retour</button>
       </div>
-    </div>
+    </section>
+
+    <!-- Choix de l'arène (cartes générées par le code) -->
+    <section id="screen-arena" class="overlay screen">
+      <div class="panel wide">
+        <h2>Choisis l'arène</h2>
+        <div class="cards" id="arena-cards"></div>
+        <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
+    <!-- Comment jouer -->
+    <section id="screen-howto" class="overlay screen">
+      <div class="panel">
+        <h2>Comment jouer</h2>
+        <div class="howto">
+          <div>
+            <h3>Commandes</h3>
+            <table>
+              <tr><th>Bouger</th><td>ZQSD / flèches · joystick</td></tr>
+              <tr><th>Sauter</th><td>Espace · Saut</td></tr>
+              <tr><th>Poing</th><td>J · Poing</td></tr>
+              <tr><th>Pied</th><td>K · Pied</td></tr>
+              <tr><th>Garde</th><td>Shift (maintenir) · Garde</td></tr>
+              <tr><th>Pause</th><td>Échap · bouton II</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3>Règles</h3>
+            <ul>
+              <li>2 manches gagnantes, 60 secondes par manche.</li>
+              <li><b>Combo</b> : enchaîne 3 coups qui touchent. Le 3ᵉ met au sol et casse la garde.</li>
+              <li><b>Garde</b> : bloque les coups. Lève-la au dernier moment pour une <b>parade</b> qui étourdit l'adversaire.</li>
+              <li>Fin du temps : celui qui a le plus de vie gagne la manche.</li>
+            </ul>
+          </div>
+        </div>
+        <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="screen-pause" class="overlay screen">
+      <div class="panel">
+        <h2>Pause</h2>
+        <div class="choices column">
+          <button type="button" data-action="resume">Reprendre</button>
+          <button type="button" data-action="restart" class="secondary">Recommencer le match</button>
+          <button type="button" data-action="howto" class="secondary">Comment jouer</button>
+          <button type="button" data-action="quit" class="secondary">Quitter (menu principal)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fin de match -->
+    <section id="screen-result" class="overlay screen">
+      <div class="panel">
+        <h1 class="result-title"></h1>
+        <div class="choices column">
+          <button type="button" data-action="rematch">Revanche</button>
+          <button type="button" data-action="change-character" class="secondary">Changer de combattant</button>
+          <button type="button" data-action="quit" class="secondary">Menu principal</button>
+        </div>
+      </div>
+    </section>
 
     <!-- Commandes tactiles (affichées seulement sur téléphone / tablette) -->
     <div id="touch" aria-hidden="true"></div>

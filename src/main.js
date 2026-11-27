@@ -10,14 +10,15 @@ import {
   freezeFighter,
   MAX_HEALTH,
 } from './fighters/fighter.js';
+import { getCharacter } from './fighters/roster.js';
 import { resolveExchange, separateFighters, getHitbox } from './game/combat.js';
 import { createMatch } from './game/match.js';
 import { createSparring } from './ai/sparring.js';
 import { createBot } from './ai/bot.js';
-import { createDifficultyMenu } from './ui/difficultyMenu.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createHud } from './ui/hud.js';
+import { createMenus } from './ui/menus.js';
 import { setupFullscreen } from './ui/fullscreen.js';
 
 // Pas de menu « clic droit / appui long » sur le jeu.
@@ -25,8 +26,9 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 setupFullscreen();
 
 const view = createScene(document.getElementById('game'));
+view.setArena('hemicycle');
 const controls = createInput();
-const hud = createHud({ leftName: 'Joueur', rightName: 'Ordinateur' });
+const hud = createHud();
 
 const SPAWNS = [
   { x: -2.5, z: 0, facing: Math.PI / 2 },
@@ -35,10 +37,12 @@ const SPAWNS = [
 const player = createFighter(SPAWNS[0]);
 const rival = createFighter(SPAWNS[1]);
 const fighters = [player, rival];
-const playerView = createFighterView(view.scene, { color: 0x3b6fd8 });
-const rivalView = createFighterView(view.scene, { color: 0xd8573b });
+const playerView = createFighterView(view.scene);
+const rivalView = createFighterView(view.scene);
+playerView.setColor(getCharacter('bleu').color);
+rivalView.setColor(getCharacter('rouge').color);
+
 let opponentBrain = createSparring(); // remplacé selon l'adversaire choisi
-let opponentLevel = 'medium';
 
 const NO_INPUT = {
   moveX: 0,
@@ -54,6 +58,8 @@ const NO_INPUT = {
 const game = {
   hitstop: 0, // frames de micro-pause restantes (tout est figé à l'impact)
   slowmo: 0, // ralenti après un K.O.
+  paused: false,
+  inMatch: false,
   showHitboxes: false,
 };
 
@@ -67,38 +73,50 @@ const match = createMatch({
   },
   onMatchOver(winner) {
     const title = winner === 0 ? 'VICTOIRE !' : winner === 1 ? 'DÉFAITE…' : 'MATCH NUL';
-    hud.showResult(title, { onRematch: rematch, onChange: changeOpponent });
+    menus.showResult(title);
   },
 });
 
-// Lance un match contre l'adversaire choisi.
-function startMatch(level) {
-  opponentLevel = level;
-  rematch();
-}
-
-function rematch() {
-  if (opponentLevel === 'training') {
-    opponentBrain = createSparring();
-    hud.setNames('Joueur', 'Entraînement');
-  } else {
-    opponentBrain = createBot(opponentLevel);
-    hud.setNames('Joueur', `${opponentBrain.label} (ordi)`);
-  }
-  hud.hideResult();
-  match.restart();
-}
-
-function changeOpponent() {
-  hud.hideResult();
-  menu.show();
-}
-
-const menu = createDifficultyMenu(startMatch);
-
-// Échap sur l'écran de fin : changer d'adversaire.
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && hud.resultVisible) changeOpponent();
+const menus = createMenus({
+  // Lance un match avec les réglages choisis dans les menus.
+  onStart({ mode, level, p1, p2, arena }) {
+    const c1 = getCharacter(p1);
+    const c2 = getCharacter(p2);
+    view.setArena(arena);
+    playerView.setColor(c1.color);
+    rivalView.setColor(c2.color);
+    if (mode === 'training') {
+      opponentBrain = createSparring();
+      hud.setNames(c1.name, `${c2.name} (entraînement)`);
+    } else {
+      opponentBrain = createBot(level);
+      hud.setNames(c1.name, `${c2.name} · ${opponentBrain.label}`);
+    }
+    game.paused = false;
+    game.inMatch = true;
+    match.restart();
+  },
+  onPause() {
+    game.paused = true;
+  },
+  onResume() {
+    game.paused = false;
+  },
+  onQuit() {
+    game.paused = false;
+    game.inMatch = false;
+    match.stop();
+    hud.clearMessages();
+    resetFighter(player, SPAWNS[0]);
+    resetFighter(rival, SPAWNS[1]);
+  },
+  onPreviewArena(id) {
+    view.setArena(id);
+  },
+  onPreviewCharacter(id) {
+    playerView.setColor(getCharacter(id).color);
+  },
+  canPause: () => game.inMatch && match.state.phase !== 'matchOver',
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
@@ -116,15 +134,15 @@ function announce(event, attackerSide) {
 }
 
 function update(dt) {
-  const fighting = match.fighting;
-  const raw = controls.read();
-  const playerInput = fighting ? raw : NO_INPUT;
-  const rivalInput = fighting ? opponentBrain.think(rival, player) : NO_INPUT;
-
-  if (hud.resultVisible) {
-    if (raw.confirmPressed) rematch();
+  const raw = controls.read(); // toujours lire, pour vider les appuis
+  if (game.paused) {
+    fighters.forEach(freezeFighter);
     return;
   }
+
+  const fighting = match.fighting && !menus.open;
+  const playerInput = fighting ? raw : NO_INPUT;
+  const rivalInput = fighting ? opponentBrain.think(rival, player) : NO_INPUT;
 
   // Micro-pause à l'impact : tout est figé quelques frames.
   // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
@@ -160,11 +178,16 @@ function render(alpha) {
 
   playerView.update(player, alpha, game.showHitboxes ? getHitbox(player) : null);
   rivalView.update(rival, alpha, game.showHitboxes ? getHitbox(rival) : null);
-  // La caméra vise le milieu des deux combattants.
-  view.followCamera(
-    { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 },
-    dt,
-  );
+
+  if (game.inMatch) {
+    // La caméra vise le milieu des deux combattants.
+    view.followCamera(
+      { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 },
+      dt,
+    );
+  } else {
+    view.orbitCamera(dt); // menus : la caméra tourne autour de l'arène
+  }
   hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
   view.render();
 }
@@ -172,4 +195,4 @@ function render(alpha) {
 startLoop({ update, render });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match, startMatch };
+window.__game = { player, rival, game, match, menus };

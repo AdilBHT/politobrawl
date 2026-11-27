@@ -58,6 +58,10 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
       m.wins = [0, 0];
       startRound();
     },
+    // Arrête le match (retour au menu).
+    stop() {
+      m.phase = 'waiting';
+    },
     // Appelé à chaque pas de jeu.
     update(p1, p2) {
       if (m.phase === 'waiting' || m.phase === 'matchOver') return;
