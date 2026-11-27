@@ -73,7 +73,13 @@ Plus tard : objets cassables, objets à ramasser comme armes, zones dangereuses 
 - **Mise en ligne** : hébergement gratuit (Netlify, Vercel ou GitHub Pages).
 - **Persos 3D (plus tard)** : modèles au format `.glb` (faits dans Blender ou commandés à un artiste), chargés par Three.js.
 
-### Organisation du code (prévue)
+### Lancer le jeu
+- Première fois : `npm install`
+- Ensuite : `npm run dev`, puis ouvrir http://localhost:5173
+- Pour tester sur téléphone (même Wi-Fi) : utiliser l'adresse « Network » affichée par `npm run dev`.
+- Dans la console du navigateur, `window.__game` donne accès à l'état du jeu (pour les tests).
+
+### Organisation du code
 ```
 index.html
 src/
@@ -93,7 +99,8 @@ Règle importante : **la logique du jeu ne dépend pas de l'affichage** (le « m
 
 Chaque étape donne quelque chose de jouable à tester.
 
-1. **Arène vide** : sol 3D, lumière, caméra. Un perso (capsule) qui marche et saute au clavier.
+1. ✅ **Arène vide** : sol 3D, lumière, caméra. Un perso (capsule) qui marche et saute au clavier.
+   Réglages du mouvement dans `TUNING` en haut de `src/fighters/fighter.js`.
 2. **Deux combattants** : un 2ᵉ perso immobile (punching-ball), poing et pied, barres de vie, recul quand on touche.
 3. **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
 4. **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».

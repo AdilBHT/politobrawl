@@ -1,0 +1,52 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1b1f2a;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Empêche le zoom / défilement au doigt sur mobile */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+}
+
+#game canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#hud {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+#hud .title {
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+
+#hud .title span {
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0;
+  opacity: 0.7;
+  margin-left: 6px;
+}
+
+#hud .help {
+  font-size: 13px;
+  opacity: 0.85;
+  margin-top: 4px;
+}
