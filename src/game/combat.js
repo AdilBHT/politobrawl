@@ -1,7 +1,9 @@
 // Règles de contact entre deux combattants : est-ce qu'un coup touche,
-// qu'est-ce qui se passe quand il touche, et les corps qui se poussent.
+// est-il bloqué ou paré, qu'est-ce qui se passe quand il touche,
+// et les corps qui se poussent.
 
-import { FIGHTER_RADIUS, clampToArena } from '../fighters/fighter.js';
+import { FIGHTER_RADIUS, clampToArena, setState, angleDiff } from '../fighters/fighter.js';
+import { COMBO, GUARD } from '../fighters/moves.js';
 
 // Le corps d'un combattant, pour les coups reçus : un « cylindre arrondi »
 // (capsule) vertical, du bas des jambes au sommet de la tête.
@@ -30,18 +32,33 @@ function hitboxTouches(box, target) {
   return Math.hypot(dh, dy) < box.radius + FIGHTER_RADIUS;
 }
 
-// Vérifie si l'attaquant touche la cible. Renvoie la durée de micro-pause
-// à appliquer (0 si rien ne touche).
+function push(target, dirX, dirZ, force) {
+  target.vel.x = dirX * force;
+  target.vel.z = dirZ * force;
+}
+
+function stun(f, frames, dizzy = false) {
+  setState(f, 'hitstun');
+  f.hitstunFrames = frames;
+  f.dizzy = dizzy;
+}
+
+// Vérifie si l'attaquant touche la cible.
+// Renvoie null si rien ne se passe, sinon { type, hitstop, combo } où type vaut :
+// 'hit' (touché), 'block' (bloqué), 'parry' (parade parfaite),
+// 'guardbreak' (garde cassée), 'ko'.
 export function resolveAttack(attacker, target) {
   const box = getHitbox(attacker);
-  if (!box || attacker.attack.hasHit || !hitboxTouches(box, target)) return 0;
+  if (!box || attacker.attack.hasHit) return null;
+  // On ne frappe pas quelqu'un au sol, K.O. ou qui se relève (invincible).
+  if (target.invuln > 0 || target.state === 'knockdown' || target.state === 'ko') return null;
+  if (!hitboxTouches(box, target)) return null;
 
-  const { move } = attacker.attack;
+  const { move, comboStep } = attacker.attack;
+  const finisher = comboStep >= COMBO.maxSteps;
   attacker.attack.hasHit = true; // un coup ne touche qu'une fois
 
-  target.health = Math.max(0, target.health - move.damage);
-
-  // Recul : on pousse la cible dans la direction attaquant -> cible.
+  // Direction du recul : de l'attaquant vers la cible.
   let dx = target.pos.x - attacker.pos.x;
   let dz = target.pos.z - attacker.pos.z;
   const len = Math.hypot(dx, dz);
@@ -52,24 +69,64 @@ export function resolveAttack(attacker, target) {
     dx = Math.sin(attacker.facing);
     dz = Math.cos(attacker.facing);
   }
-  target.vel.x = dx * move.knockback;
-  target.vel.z = dz * move.knockback;
-  if (!target.onGround) target.vel.y = Math.max(target.vel.y, 3); // petit rebond en l'air
 
-  // La cible est sonnée et se tourne vers celui qui l'a frappée.
-  target.state = 'hitstun';
-  target.stateFrame = 0;
-  target.hitstunFrames = move.hitstun;
-  target.attack = null;
-  target.facing = Math.atan2(-dx, -dz);
+  // --- La cible est-elle en garde, face au coup ? ---
+  const towardAttacker = Math.atan2(-dx, -dz);
+  const facingHit =
+    Math.abs(angleDiff(target.facing, towardAttacker)) < (GUARD.frontAngle * Math.PI) / 180;
+
+  if (target.state === 'block' && facingHit) {
+    // Parade parfaite : garde levée juste avant l'impact -> l'attaquant est étourdi.
+    if (target.stateFrame <= GUARD.parryWindow && target.blockstun === 0) {
+      stun(attacker, GUARD.parryStun, true);
+      target.guardFlash = 12;
+      target.parryFlash = true;
+      return { type: 'parry', hitstop: 10, combo: 0 };
+    }
+    // Coup final contre une garde : la garde est cassée.
+    if (finisher) {
+      target.health = Math.max(0, target.health - Math.round(move.damage * GUARD.guardBreakDamage));
+      stun(target, GUARD.guardBreakStun, true);
+      push(target, dx, dz, move.knockback);
+      target.hitFlash = 8;
+      return { type: 'guardbreak', hitstop: 8, combo: comboStep };
+    }
+    // Coup bloqué : pas de dégâts, juste un petit recul.
+    target.blockstun = Math.round(move.hitstun * GUARD.blockstunRatio);
+    push(target, dx, dz, move.knockback * GUARD.blockPushback);
+    target.guardFlash = 8;
+    target.parryFlash = false;
+    return { type: 'block', hitstop: Math.ceil(move.hitstop / 2), combo: 0 };
+  }
+
+  // --- Touché ! ---
+  const damage = Math.round(move.damage * (finisher ? COMBO.finisherDamage : 1));
+  target.health = Math.max(0, target.health - damage);
   target.hitFlash = 8;
+  target.facing = towardAttacker; // la cible se tourne vers celui qui l'a frappée
 
-  return move.hitstop;
+  const ko = target.health <= 0;
+  if (ko || finisher || !target.onGround) {
+    // Mise au sol : projeté en arrière (et en l'air pour le pied).
+    setState(target, ko ? 'ko' : 'knockdown');
+    target.downTimer = 0;
+    push(target, dx, dz, finisher || ko ? COMBO.finisherKnockback : move.knockback * 2);
+    target.vel.y = move.launch;
+    target.onGround = false;
+    target.pos.y = Math.max(target.pos.y, 0.01);
+    if (ko) return { type: 'ko', hitstop: 14, combo: comboStep };
+    return { type: 'hit', hitstop: move.hitstop + 3, combo: comboStep };
+  }
+
+  stun(target, move.hitstun);
+  push(target, dx, dz, move.knockback);
+  return { type: 'hit', hitstop: move.hitstop, combo: comboStep };
 }
 
 // Les deux corps ne peuvent pas se traverser : on les écarte s'ils se chevauchent.
 export function separateFighters(a, b) {
   if (Math.abs(a.pos.y - b.pos.y) > 1.5) return; // l'un saute par-dessus l'autre
+  if (a.state === 'ko' || b.state === 'ko') return;
   const dx = b.pos.x - a.pos.x;
   const dz = b.pos.z - a.pos.z;
   const dist = Math.hypot(dx, dz);
@@ -77,11 +134,11 @@ export function separateFighters(a, b) {
   if (dist >= minDist) return;
   const nx = dist > 0.001 ? dx / dist : 1;
   const nz = dist > 0.001 ? dz / dist : 0;
-  const push = (minDist - dist) / 2;
-  a.pos.x -= nx * push;
-  a.pos.z -= nz * push;
-  b.pos.x += nx * push;
-  b.pos.z += nz * push;
+  const overlap = (minDist - dist) / 2;
+  a.pos.x -= nx * overlap;
+  a.pos.z -= nz * overlap;
+  b.pos.x += nx * overlap;
+  b.pos.z += nz * overlap;
   clampToArena(a);
   clampToArena(b);
 }

@@ -32,6 +32,8 @@ export function createInput() {
         jumpPressed: k.jumpPressed || t.jumpPressed,
         punchPressed: k.punchPressed || t.punchPressed,
         kickPressed: k.kickPressed || t.kickPressed,
+        guardHeld: k.guardHeld || t.guardHeld,
+        confirmPressed: k.confirmPressed || t.confirmPressed,
       };
     },
   };

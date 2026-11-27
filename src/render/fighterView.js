@@ -3,6 +3,7 @@
 // Ce fichier lit l'état calculé par fighter.js et l'affiche ; il ne change rien à la logique.
 
 import * as THREE from 'three';
+import { DOWN_FRAMES } from '../fighters/fighter.js';
 
 // Avancement d'un coup, de 0 (au repos) à 1 (bras / jambe tendu).
 function attackExtension(f) {
@@ -46,6 +47,34 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
   foot.castShadow = true;
   root.add(foot);
 
+  // Bouclier de garde, devant le perso.
+  const shieldMat = new THREE.MeshBasicMaterial({
+    color: 0x7fb2ff,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const shield = new THREE.Mesh(
+    new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
+    shieldMat,
+  );
+  shield.rotation.x = Math.PI / 2; // la calotte regarde vers l'avant
+  shield.position.set(0, 1.0, 0.05);
+  root.add(shield);
+
+  // Étoiles qui tournent au-dessus de la tête quand on est étourdi.
+  const stars = new THREE.Group();
+  const starMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+  for (let i = 0; i < 3; i++) {
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), starMat);
+    const a = (i / 3) * Math.PI * 2;
+    star.position.set(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45);
+    stars.add(star);
+  }
+  stars.position.y = 2.15;
+  root.add(stars);
+
   // Ombre ronde toujours au sol (aide à juger la hauteur pendant un saut).
   const blob = new THREE.Mesh(
     new THREE.CircleGeometry(0.55, 24),
@@ -78,10 +107,14 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       if (df < -Math.PI) df += Math.PI * 2;
       root.rotation.y = f.prevFacing + df * alpha;
 
+      const down = f.state === 'knockdown' || f.state === 'ko';
+
       // Étirement en l'air, écrasement à l'atterrissage : rend le saut plus vivant.
       let stretch = 1;
-      if (!f.onGround) stretch = 1 + Math.min(Math.abs(f.vel.y) * 0.012, 0.15);
+      if (down) stretch = 1;
+      else if (!f.onGround) stretch = 1 + Math.min(Math.abs(f.vel.y) * 0.012, 0.15);
       else if (f.landedTimer < 0.12) stretch = 1 - 0.18 * (1 - f.landedTimer / 0.12);
+      if (f.state === 'block') stretch *= 0.92; // un peu accroupi en garde
       body.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
 
       // --- Coups ---
@@ -97,8 +130,39 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       let lean = 0;
       if (name === 'punch') lean = ext * 0.18;
       if (name === 'kick') lean = -ext * 0.22;
-      if (f.state === 'hitstun') lean = -0.35 * (1 - f.stateFrame / f.hitstunFrames);
-      body.rotation.x = lean;
+      if (f.state === 'hitstun' && !f.dizzy) lean = -0.35 * (1 - f.stateFrame / f.hitstunFrames);
+
+      // Au sol : couché sur le dos, puis on se relève à la fin.
+      let lying = 0;
+      if (down) {
+        lying = Math.min(1, f.stateFrame / 10);
+        if (f.state === 'knockdown') lying *= Math.min(1, (DOWN_FRAMES - f.downTimer) / 12);
+      }
+      body.rotation.x = lean * (1 - lying) - (Math.PI / 2) * lying;
+      body.position.y = 0.5 * lying; // pour ne pas s'enfoncer dans le sol
+
+      // Étourdi : le perso vacille et des étoiles tournent au-dessus de sa tête.
+      const t = performance.now() / 1000;
+      stars.visible = f.dizzy;
+      if (f.dizzy) {
+        stars.rotation.y = t * 6;
+        body.rotation.z = Math.sin(t * 9) * 0.12;
+      } else {
+        body.rotation.z = 0;
+      }
+
+      // Bouclier : bleu en garde, flash blanc si un coup est bloqué, doré si parade.
+      shield.visible = f.state === 'block' || f.guardFlash > 0;
+      if (f.guardFlash > 0) {
+        shieldMat.color.set(f.parryFlash ? 0xffd23f : 0xffffff);
+        shieldMat.opacity = 0.35 + 0.4 * (f.guardFlash / 12);
+      } else {
+        shieldMat.color.set(0x7fb2ff);
+        shieldMat.opacity = 0.35;
+      }
+
+      // Clignote quand il est invincible (en se relevant).
+      root.visible = !(f.invuln > 0 && Math.floor(f.invuln / 4) % 2 === 0);
 
       // Flash blanc quand on est touché
       bodyMat.emissive.setRGB(1, 1, 1).multiplyScalar(f.hitFlash / 8);

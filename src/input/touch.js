@@ -6,11 +6,12 @@
 const JOYSTICK_RADIUS = 55; // distance (px) du pouce pour aller à fond
 const DEAD_ZONE = 0.18; // en dessous, on considère que le pouce ne bouge pas
 
-// Boutons d'action. Les boutons Garde, Spécial et Super viendront aux étapes suivantes.
+// Boutons d'action. Les boutons Spécial et Super viendront aux étapes suivantes.
 const BUTTONS = [
   { action: 'jump', label: 'Saut', className: 'btn-jump' },
   { action: 'punch', label: 'Poing', className: 'btn-punch' },
   { action: 'kick', label: 'Pied', className: 'btn-kick' },
+  { action: 'guard', label: 'Garde', className: 'btn-guard' },
 ];
 
 // « Capture » le doigt : l'élément continue de le suivre même s'il sort du bouton.
@@ -132,6 +133,8 @@ export function createTouchControls(container) {
         jumpPressed: pressed.has('jump'),
         punchPressed: pressed.has('punch'),
         kickPressed: pressed.has('kick'),
+        guardHeld: held.has('guard'),
+        confirmPressed: false,
       };
       pressed.clear();
       return input;

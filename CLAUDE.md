@@ -28,8 +28,10 @@ ressenti des combats, **jamais** ses images, son nom, ses textes ou ses personna
 - Combat en temps réel dans une arène 3D. On se déplace librement sur le sol de l'arène.
 - **Manche** de 60 secondes. Gagne la manche celui qui met l'autre KO (barre de vie à 0) ou qui a le plus de vie à la fin du temps.
 - **Match** en 2 manches gagnantes.
-- **Coups de poing** et **coups de pied**. 3 coups rapides enchaînés = **combo** ; le dernier coup du combo casse la garde.
-- **Garde** (maintenir) : bloque la plupart des dégâts. Une garde au bon moment (« parade parfaite ») étourdit l'attaquant.
+- Temps écoulé à égalité de vie, ou double K.O. : chacun gagne la manche.
+- **Coups de poing** et **coups de pied**. 3 coups enchaînés = **combo** : pour enchaîner, le coup précédent doit avoir touché (ou été bloqué). Le 3ᵉ coup (« coup final ») fait +40 % de dégâts, met au sol et casse la garde.
+- **Garde** (maintenir) : bloque tous les dégâts (sauf le coup final, qui la casse et étourdit). En garde, on se tourne automatiquement vers l'adversaire. Garde levée au dernier moment (≤ 8 frames avant l'impact) = **parade parfaite** : l'attaquant est étourdi.
+- Au sol : on ne peut pas être frappé, puis on se relève invincible un court instant.
 - **Coup spécial** : propre à chaque perso, se recharge avec le temps.
 - **Super** : jauge qui se remplit quand on donne ET quand on reçoit des coups ; à 100 %, on peut lancer son super.
 - Effets des coups : recul, étourdissement, mise au sol (KO temporaire), projection en l'air.
@@ -103,12 +105,12 @@ Chaque étape donne quelque chose de jouable à tester.
    Réglages du mouvement dans `TUNING` en haut de `src/fighters/fighter.js`.
 2. ✅ **Deux combattants** : un 2ᵉ perso immobile (punching-ball), poing et pied, barres de vie, recul quand on touche.
    Coups réglables dans `src/fighters/moves.js` ; touche H = afficher les zones de frappe.
-   À reprendre à l'étape 4 : le recul du poing est trop fort pour enchaîner 3 coups (le 3ᵉ rate) →
-   réduire le recul des coups 1 et 2 d'un combo.
 3. ✅ **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
    `src/input/touch.js` (joystick flottant + boutons) ; `src/input/input.js` fusionne clavier et tactile.
    Ajouter les boutons Garde / Spécial / Super dans `BUTTONS` quand ces actions existeront.
-4. **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».
+4. ✅ **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».
+   Réglages garde / combos dans `moves.js` (`GUARD`, `COMBO`) ; manches dans `src/game/match.js`.
+   Adversaire provisoire : `src/ai/sparring.js` (immobile, riposte quand on est à portée).
 5. **IA basique** : l'ordi se déplace, attaque, se protège. 3 niveaux de difficulté.
    → **Version 0.1 jouable** : 1 contre l'ordi, sur PC et mobile.
 6. **Menus** : écran titre, choix du perso, choix de l'arène, pause, revanche.

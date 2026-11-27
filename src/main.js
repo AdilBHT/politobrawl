@@ -4,12 +4,15 @@ import { startLoop } from './game/loop.js';
 import { createInput } from './input/input.js';
 import {
   createFighter,
+  resetFighter,
   updateFighter,
   bufferInput,
   freezeFighter,
   MAX_HEALTH,
 } from './fighters/fighter.js';
 import { resolveAttack, separateFighters, getHitbox } from './game/combat.js';
+import { createMatch } from './game/match.js';
+import { createSparring } from './ai/sparring.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createHud } from './ui/hud.js';
@@ -21,51 +24,104 @@ setupFullscreen();
 
 const view = createScene(document.getElementById('game'));
 const controls = createInput();
-const hud = createHud({ leftName: 'Joueur', rightName: 'Punching-ball' });
+const hud = createHud({ leftName: 'Joueur', rightName: 'Sparring' });
 
-const player = createFighter({ x: -2.5, z: 0, facing: Math.PI / 2 });
-const dummy = createFighter({ x: 2.5, z: 0, facing: -Math.PI / 2 });
+const SPAWNS = [
+  { x: -2.5, z: 0, facing: Math.PI / 2 },
+  { x: 2.5, z: 0, facing: -Math.PI / 2 },
+];
+const player = createFighter(SPAWNS[0]);
+const rival = createFighter(SPAWNS[1]);
+const fighters = [player, rival];
 const playerView = createFighterView(view.scene, { color: 0x3b6fd8 });
-const dummyView = createFighterView(view.scene, { color: 0xd8573b });
+const rivalView = createFighterView(view.scene, { color: 0xd8573b });
+const sparring = createSparring();
 
-const NO_INPUT = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false };
+const NO_INPUT = {
+  moveX: 0,
+  moveZ: 0,
+  jumpHeld: false,
+  jumpPressed: false,
+  punchPressed: false,
+  kickPressed: false,
+  guardHeld: false,
+  confirmPressed: false,
+};
 
 const game = {
   hitstop: 0, // frames de micro-pause restantes (tout est figé à l'impact)
-  koTimer: 0, // le punching-ball se « recharge » après un K.O.
+  slowmo: 0, // ralenti après un K.O.
   showHitboxes: false,
 };
+
+const match = createMatch({
+  hud,
+  onRoundStart() {
+    resetFighter(player, SPAWNS[0]);
+    resetFighter(rival, SPAWNS[1]);
+    game.hitstop = 0;
+    game.slowmo = 0;
+  },
+  onMatchOver(winner) {
+    const title = winner === 0 ? 'VICTOIRE !' : winner === 1 ? 'DÉFAITE…' : 'MATCH NUL';
+    hud.showResult(title, rematch);
+  },
+});
+
+function rematch() {
+  hud.hideResult();
+  match.restart();
+}
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH' && !e.repeat) game.showHitboxes = !game.showHitboxes;
 });
 
-function update(dt) {
-  const input = controls.read();
-  bufferInput(player, input, dt);
+// Annonces à l'écran selon ce qui vient de se passer.
+function announce(event, attackerSide) {
+  const defenderSide = 1 - attackerSide;
+  if (event.type === 'parry') hud.callout(defenderSide, 'PARADE !');
+  else if (event.type === 'guardbreak') hud.callout(attackerSide, 'GARDE CASSÉE !');
+  else if (event.combo >= 2) hud.callout(attackerSide, `${event.combo} COUPS${event.combo >= 3 ? ' !' : ''}`);
+  if (event.type === 'ko') game.slowmo = 60;
+}
 
-  // Micro-pause à l'impact : tout est figé quelques frames.
-  if (game.hitstop > 0) {
-    game.hitstop--;
-    freezeFighter(player);
-    freezeFighter(dummy);
+function update(dt) {
+  const fighting = match.fighting;
+  const raw = controls.read();
+  const playerInput = fighting ? raw : NO_INPUT;
+  const rivalInput = fighting ? sparring.think(rival, player) : NO_INPUT;
+
+  if (hud.resultVisible) {
+    if (raw.confirmPressed) rematch();
     return;
   }
 
-  updateFighter(player, input, dt, dummy);
-  updateFighter(dummy, NO_INPUT, dt, player);
-  separateFighters(player, dummy);
+  // Micro-pause à l'impact : tout est figé quelques frames.
+  // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
+  const frozen = game.hitstop > 0 || (game.slowmo > 0 && game.slowmo-- % 3 !== 0);
+  bufferInput(player, playerInput, dt, frozen);
+  bufferInput(rival, rivalInput, dt, frozen);
 
-  const hitstop = Math.max(resolveAttack(player, dummy), resolveAttack(dummy, player));
-  game.hitstop = hitstop;
-
-  // Le punching-ball tombe à 0 : K.O. puis il récupère toute sa vie.
-  if (dummy.health <= 0 && game.koTimer === 0) {
-    game.koTimer = 90;
-    hud.showMessage('K.O. !');
+  if (frozen) {
+    if (game.hitstop > 0) game.hitstop--;
+    fighters.forEach(freezeFighter);
+    return;
   }
-  if (game.koTimer > 0 && --game.koTimer === 0) dummy.health = MAX_HEALTH;
+
+  updateFighter(player, playerInput, dt, rival);
+  updateFighter(rival, rivalInput, dt, player);
+  separateFighters(player, rival);
+
+  // Les deux peuvent se toucher en même temps (coups simultanés).
+  const e1 = resolveAttack(player, rival);
+  const e2 = resolveAttack(rival, player);
+  if (e1) announce(e1, 0);
+  if (e2) announce(e2, 1);
+  game.hitstop = Math.max(e1?.hitstop ?? 0, e2?.hitstop ?? 0);
+
+  match.update(player, rival);
 }
 
 let lastRender = performance.now();
@@ -76,17 +132,17 @@ function render(alpha) {
   lastRender = now;
 
   playerView.update(player, alpha, game.showHitboxes ? getHitbox(player) : null);
-  dummyView.update(dummy, alpha, game.showHitboxes ? getHitbox(dummy) : null);
+  rivalView.update(rival, alpha, game.showHitboxes ? getHitbox(rival) : null);
   // La caméra vise le milieu des deux combattants.
   view.followCamera(
-    { x: (player.pos.x + dummy.pos.x) / 2, z: (player.pos.z + dummy.pos.z) / 2 },
+    { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 },
     dt,
   );
-  hud.setHealth(player.health / MAX_HEALTH, dummy.health / MAX_HEALTH);
+  hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
   view.render();
 }
 
 startLoop({ update, render });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, dummy, game };
+window.__game = { player, rival, game, match };

@@ -11,6 +11,8 @@ const BINDINGS = {
   jump: ['Space'],
   punch: ['KeyJ'],
   kick: ['KeyK'],
+  guard: ['ShiftLeft', 'ShiftRight', 'KeyU'],
+  confirm: ['Enter'],
 };
 
 const BLOCKED_DEFAULTS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -43,6 +45,8 @@ export function createKeyboard() {
         jumpPressed: wasPressed('jump'),
         punchPressed: wasPressed('punch'),
         kickPressed: wasPressed('kick'),
+        guardHeld: isHeld('guard'),
+        confirmPressed: wasPressed('confirm'),
       };
       pressed.clear();
       return input;

@@ -40,7 +40,71 @@ body {
   right: var(--gutter);
   display: flex;
   justify-content: space-between;
-  gap: 12%;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+#timer {
+  flex: 0 0 auto;
+  min-width: 56px;
+  text-align: center;
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1;
+  padding-top: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+#timer.urgent {
+  color: #ff7b6b;
+}
+
+#hud .rounds {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#hud .bar.right .rounds {
+  justify-content: flex-end;
+}
+
+#hud .rounds span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(20, 20, 30, 0.6);
+}
+
+#hud .rounds span.won {
+  background: #ffe066;
+}
+
+/* Annonces de chaque côté : « 3 COUPS », « PARADE ! »... */
+#hud .callout {
+  margin-top: 8px;
+  font-size: 22px;
+  font-weight: 900;
+  font-style: italic;
+  color: #ffe066;
+  -webkit-text-stroke: 1px #2b1d00;
+  opacity: 0;
+}
+
+#hud .bar.right .callout {
+  text-align: right;
+}
+
+#hud .callout.show {
+  animation: callout 0.9s ease-out forwards;
+}
+
+@keyframes callout {
+  0% { opacity: 0; transform: translateY(6px) scale(1.4); }
+  15% { opacity: 1; transform: translateY(0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 #hud .bar {
@@ -114,7 +178,60 @@ body {
 }
 
 #message.show {
-  animation: pop 1.2s ease-out forwards;
+  animation: pop var(--duration, 1.2s) ease-out forwards;
+}
+
+/* ---------- Écran de fin de match ---------- */
+
+#result {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 20, 0.55);
+  padding: 0 16px;
+}
+
+#result.show {
+  display: flex;
+}
+
+#result .panel {
+  text-align: center;
+  color: #fff;
+}
+
+#result h1 {
+  margin: 0 0 20px;
+  font-size: clamp(40px, 9vw, 88px);
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: #ffe066;
+  -webkit-text-stroke: 2px #2b1d00;
+}
+
+#result button {
+  font: inherit;
+  font-size: 22px;
+  font-weight: 800;
+  padding: 14px 36px;
+  border-radius: 12px;
+  border: 3px solid #fff;
+  background: #3b6fd8;
+  color: #fff;
+  cursor: pointer;
+}
+
+#result .hint {
+  margin-top: 10px;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+body.touch #result .hint {
+  display: none;
 }
 
 @keyframes pop {
@@ -249,11 +366,19 @@ body.touch #hud .help {
 }
 
 .btn-kick {
-  right: 62px;
-  bottom: 96px;
+  right: 6px;
+  bottom: 100px;
   width: 72px;
   height: 72px;
   background: rgba(216, 87, 59, 0.75);
+}
+
+.btn-guard {
+  right: 100px;
+  bottom: 96px;
+  width: 64px;
+  height: 64px;
+  background: rgba(120, 120, 140, 0.75);
 }
 
 /* Bouton plein écran (téléphones qui le permettent, ex. Android) */
@@ -263,7 +388,7 @@ body.touch.can-fullscreen #fullscreen {
 
 #fullscreen {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top));
+  bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: 40px;

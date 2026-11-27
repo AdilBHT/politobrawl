@@ -1,13 +1,16 @@
-// Logique d'un combattant : position, vitesse, saut, gravité, attaques.
+// Logique d'un combattant : position, vitesse, saut, gravité, attaques, garde.
 // Aucun code d'affichage ici : ce fichier ne fait que des calculs.
 //
 // Un combattant est toujours dans un de ces « états » :
-//   - 'free'    : libre, il peut bouger, sauter, attaquer
-//   - 'attack'  : en train de donner un coup (il ne peut pas bouger)
-//   - 'hitstun' : sonné après avoir reçu un coup (il ne contrôle plus rien)
+//   - 'free'      : libre, il peut bouger, sauter, attaquer, se protéger
+//   - 'attack'    : en train de donner un coup (il ne peut pas bouger)
+//   - 'block'     : en garde (immobile, il encaisse sans perdre de vie)
+//   - 'hitstun'   : sonné après un coup reçu, ou étourdi (dizzy) après une parade
+//   - 'knockdown' : au sol après un coup final, puis se relève
+//   - 'ko'        : K.O., la manche est finie pour lui
 
 import { ARENA_HALF_SIZE } from '../game/arena.js';
-import { MOVES, moveDuration } from './moves.js';
+import { MOVES, COMBO, moveDuration } from './moves.js';
 
 // Réglages du mouvement (on les ajustera pour trouver le bon « ressenti »).
 const TUNING = {
@@ -27,31 +30,51 @@ const TUNING = {
   autoAimRange: 3.5, // en attaquant, on se tourne vers l'adversaire s'il est à moins de 3,5 m
   turnSpeed: 18, // vitesse de rotation vers la direction de marche
   radius: 0.5, // rayon du corps
+  downFrames: 40, // temps passé au sol après une mise au sol
+  getupInvuln: 30, // invincible quelques instants en se relevant
 };
 
 export const MAX_HEALTH = 100;
 export const FIGHTER_RADIUS = TUNING.radius;
+export const DOWN_FRAMES = TUNING.downFrames;
 
-export function createFighter({ x = 0, z = 0, facing = 0 } = {}) {
-  return {
-    pos: { x, y: 0, z },
-    prevPos: { x, y: 0, z }, // position au pas précédent (pour l'interpolation)
+export function createFighter(spawn = {}) {
+  const f = {
+    pos: { x: 0, y: 0, z: 0 },
+    prevPos: { x: 0, y: 0, z: 0 }, // position au pas précédent (pour l'interpolation)
     vel: { x: 0, y: 0, z: 0 },
+  };
+  resetFighter(f, spawn);
+  return f;
+}
+
+// Remet un combattant à neuf (début de manche).
+export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
+  Object.assign(f.pos, { x, y: 0, z });
+  Object.assign(f.prevPos, f.pos);
+  Object.assign(f.vel, { x: 0, y: 0, z: 0 });
+  Object.assign(f, {
     facing,
     prevFacing: facing,
     onGround: true,
     health: MAX_HEALTH,
     state: 'free',
     stateFrame: 0, // nombre de frames passées dans l'état actuel
-    attack: null, // { name, move, hasHit }
+    attack: null, // { name, move, hasHit, comboStep }
     hitstunFrames: 0,
+    dizzy: false, // étourdi (après une parade ou une garde cassée)
+    blockstun: 0, // frames figé en garde après avoir bloqué un coup
+    downTimer: 0, // temps passé au sol (mise au sol)
+    invuln: 0, // frames d'invincibilité
     hitFlash: 0, // frames de clignotement après un coup reçu (affichage)
+    guardFlash: 0, // frames de flash du bouclier (coup bloqué / parade)
+    parryFlash: false,
     coyoteTimer: 0,
     jumpBufferTimer: 0,
     attackBufferTimer: 0,
     bufferedAttack: null,
-    landedTimer: 0, // temps depuis l'atterrissage (pour l'effet d'écrasement)
-  };
+    landedTimer: 1, // temps depuis l'atterrissage (pour l'effet d'écrasement)
+  });
 }
 
 function approach(current, target, maxDelta) {
@@ -59,7 +82,7 @@ function approach(current, target, maxDelta) {
   return Math.max(current - maxDelta, target);
 }
 
-function angleDiff(a, b) {
+export function angleDiff(a, b) {
   let d = b - a;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
@@ -68,14 +91,16 @@ function angleDiff(a, b) {
 
 // Mémorise les appuis (saut, coups). Appelé à chaque pas, même pendant une
 // micro-pause d'impact, pour ne jamais « perdre » un appui du joueur.
-export function bufferInput(f, input, dt) {
+// frozen = true pendant la micro-pause : les appuis mémorisés n'expirent pas.
+export function bufferInput(f, input, dt, frozen = false) {
   const T = TUNING;
-  f.jumpBufferTimer = input.jumpPressed ? T.jumpBuffer : Math.max(0, f.jumpBufferTimer - dt);
+  const tick = frozen ? 0 : dt;
+  f.jumpBufferTimer = input.jumpPressed ? T.jumpBuffer : Math.max(0, f.jumpBufferTimer - tick);
   if (input.punchPressed || input.kickPressed) {
     f.bufferedAttack = input.kickPressed ? 'kick' : 'punch';
     f.attackBufferTimer = T.attackBuffer;
   } else {
-    f.attackBufferTimer = Math.max(0, f.attackBufferTimer - dt);
+    f.attackBufferTimer = Math.max(0, f.attackBufferTimer - tick);
     if (f.attackBufferTimer === 0) f.bufferedAttack = null;
   }
 }
@@ -88,23 +113,31 @@ export function freezeFighter(f) {
   f.prevFacing = f.facing;
 }
 
-function setState(f, state) {
+export function setState(f, state) {
   f.state = state;
   f.stateFrame = 0;
+  if (state !== 'attack') f.attack = null;
+  if (state !== 'hitstun') f.dizzy = false;
 }
 
-function startAttack(f, name, opponent) {
+function faceTowards(f, opponent, maxTurn = Math.PI) {
+  if (!opponent) return;
+  const target = Math.atan2(opponent.pos.x - f.pos.x, opponent.pos.z - f.pos.z);
+  const d = angleDiff(f.facing, target);
+  f.facing += Math.max(-maxTurn, Math.min(maxTurn, d));
+}
+
+function startAttack(f, name, opponent, comboStep) {
   const move = MOVES[name];
-  f.attack = { name, move, hasHit: false };
   setState(f, 'attack');
+  f.attack = { name, move, hasHit: false, comboStep };
   f.bufferedAttack = null;
   f.attackBufferTimer = 0;
 
   // Visée automatique : si l'adversaire est proche, on se tourne vers lui.
   if (opponent) {
-    const dx = opponent.pos.x - f.pos.x;
-    const dz = opponent.pos.z - f.pos.z;
-    if (Math.hypot(dx, dz) < TUNING.autoAimRange) f.facing = Math.atan2(dx, dz);
+    const dist = Math.hypot(opponent.pos.x - f.pos.x, opponent.pos.z - f.pos.z);
+    if (dist < TUNING.autoAimRange) faceTowards(f, opponent);
   }
 }
 
@@ -114,22 +147,49 @@ export function updateFighter(f, input, dt, opponent = null) {
   freezeFighter(f); // on garde la position actuelle comme « précédente »
   f.stateFrame++;
   if (f.hitFlash > 0) f.hitFlash--;
+  if (f.guardFlash > 0) f.guardFlash--;
+  if (f.invuln > 0) f.invuln--;
 
   // --- Changements d'état automatiques ---
-  if (f.state === 'hitstun' && f.stateFrame >= f.hitstunFrames) setState(f, 'free');
-  if (f.state === 'attack') {
-    const move = f.attack.move;
-    // Petit élan vers l'avant au moment de l'impact
-    if (f.stateFrame === move.startup && f.onGround) {
-      f.vel.x += Math.sin(f.facing) * move.lunge;
-      f.vel.z += Math.cos(f.facing) * move.lunge;
-    }
-    if (f.stateFrame >= moveDuration(move)) {
-      f.attack = null;
-      setState(f, 'free');
+  switch (f.state) {
+    case 'hitstun':
+      if (f.stateFrame >= f.hitstunFrames) setState(f, 'free');
+      break;
+    case 'block':
+      if (f.blockstun > 0) f.blockstun--;
+      else if (!input.guardHeld) setState(f, 'free');
+      faceTowards(f, opponent, 0.3); // en garde, on reste face à l'adversaire
+      break;
+    case 'knockdown':
+      if (f.onGround) f.downTimer++;
+      if (f.downTimer >= T.downFrames) {
+        setState(f, 'free');
+        f.invuln = T.getupInvuln;
+      }
+      break;
+    case 'attack': {
+      const { move, hasHit, comboStep } = f.attack;
+      // Petit élan vers l'avant au moment de l'impact
+      if (f.stateFrame === move.startup && f.onGround) {
+        f.vel.x += Math.sin(f.facing) * move.lunge;
+        f.vel.z += Math.cos(f.facing) * move.lunge;
+      }
+      // On peut enchaîner dès la fin de la phase d'impact, si le coup a touché.
+      const canChain = f.stateFrame >= move.startup + move.active;
+      if (f.bufferedAttack && hasHit && canChain && comboStep < COMBO.maxSteps) {
+        // Combo : le coup a touché, on enchaîne tout de suite le suivant.
+        startAttack(f, f.bufferedAttack, opponent, comboStep + 1);
+      } else if (f.stateFrame >= moveDuration(move)) {
+        setState(f, 'free');
+      }
+      break;
     }
   }
-  if (f.state === 'free' && f.bufferedAttack) startAttack(f, f.bufferedAttack, opponent);
+
+  if (f.state === 'free') {
+    if (input.guardHeld && f.onGround) setState(f, 'block');
+    else if (f.bufferedAttack) startAttack(f, f.bufferedAttack, opponent, 1);
+  }
 
   const free = f.state === 'free';
 
@@ -146,9 +206,9 @@ export function updateFighter(f, input, dt, opponent = null) {
   // --- Vitesse horizontale ---
   let accel;
   if (!f.onGround) accel = free ? T.airAccel : 0; // en l'air, l'élan se conserve
-  else if (f.state === 'hitstun') accel = T.hitstunFriction;
-  else if (f.state === 'attack') accel = T.attackFriction;
-  else accel = moving ? T.groundAccel : T.groundFriction;
+  else if (free) accel = moving ? T.groundAccel : T.groundFriction;
+  else if (f.state === 'attack' || f.state === 'block') accel = T.attackFriction;
+  else accel = T.hitstunFriction;
   f.vel.x = approach(f.vel.x, dx * T.runSpeed, accel * dt);
   f.vel.z = approach(f.vel.z, dz * T.runSpeed, accel * dt);
 
@@ -171,7 +231,7 @@ export function updateFighter(f, input, dt, opponent = null) {
   if (!f.onGround) {
     let g = T.gravity;
     if (f.vel.y < 0) g *= T.fallMultiplier;
-    else if (!input.jumpHeld || !free) g *= T.shortHopMultiplier;
+    else if (free && !input.jumpHeld) g *= T.shortHopMultiplier;
     f.vel.y -= g * dt;
   }
 
