@@ -101,7 +101,10 @@ Chaque étape donne quelque chose de jouable à tester.
 
 1. ✅ **Arène vide** : sol 3D, lumière, caméra. Un perso (capsule) qui marche et saute au clavier.
    Réglages du mouvement dans `TUNING` en haut de `src/fighters/fighter.js`.
-2. **Deux combattants** : un 2ᵉ perso immobile (punching-ball), poing et pied, barres de vie, recul quand on touche.
+2. ✅ **Deux combattants** : un 2ᵉ perso immobile (punching-ball), poing et pied, barres de vie, recul quand on touche.
+   Coups réglables dans `src/fighters/moves.js` ; touche H = afficher les zones de frappe.
+   À reprendre à l'étape 4 : le recul du poing est trop fort pour enchaîner 3 coups (le 3ᵉ rate) →
+   réduire le recul des coups 1 et 2 d'un combo.
 3. **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
 4. **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».
 5. **IA basique** : l'ordi se déplace, attaque, se protège. 3 niveaux de difficulté.

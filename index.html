@@ -8,10 +8,24 @@
   </head>
   <body>
     <div id="game"></div>
+
     <div id="hud">
-      <div class="title">POLITOBRAWL <span>étape 1</span></div>
-      <div class="help">ZQSD / flèches : bouger · Espace : sauter</div>
+      <div class="bars">
+        <div class="bar" id="bar-left">
+          <div class="name"></div>
+          <div class="track"><div class="trail"></div><div class="fill"></div></div>
+        </div>
+        <div class="bar right" id="bar-right">
+          <div class="name"></div>
+          <div class="track"><div class="trail"></div><div class="fill"></div></div>
+        </div>
+      </div>
+      <div id="message"></div>
+      <div class="help">
+        <b>POLITOBRAWL</b> étape 2 · ZQSD / flèches : bouger · Espace : sauter · J : poing · K : pied · H : zones de frappe
+      </div>
     </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
