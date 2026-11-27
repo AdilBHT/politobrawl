@@ -1,0 +1,109 @@
+# Politobrawl
+
+Jeu de combat web en 3D, satirique, avec des personnalités politiques françaises.
+Inspiré du **concept** de italianbrawls.it (version italienne) : on reprend l'idée et le
+ressenti des combats, **jamais** ses images, son nom, ses textes ou ses personnages.
+
+## Pour Claude : comment travailler sur ce projet
+
+- L'utilisateur débute : **expliquer simplement chaque étape** (ce qu'on fait et pourquoi), en français.
+- Avancer étape par étape selon le plan ci-dessous. Une étape = une version jouable qu'on peut tester.
+- Ne pas passer à l'étape suivante sans que l'utilisateur ait testé et validé.
+- Faire un commit git à la fin de chaque étape validée.
+- Toujours tester sur mobile (vue téléphone) en plus de l'ordinateur.
+
+## Décisions prises
+
+| Sujet | Choix |
+|---|---|
+| Vue | **3D** (arène 3D, caméra qui suit les deux combattants) |
+| Graphismes | **Formes simples d'abord** (capsules, cubes, sphères colorées). Le style final sera choisi plus tard. Objectif final : que ça ne fasse **pas** « dessiné par l'IA ». |
+| Personnages | **Vrais noms** des personnalités politiques françaises (voir « Règles satire » ci-dessous) |
+| Modes | Solo contre l'ordi d'abord, puis 2 joueurs même écran, **multijoueur en ligne à la fin** |
+| Mobile | Obligatoire : joystick virtuel + boutons tactiles, mode paysage |
+
+## Règles du jeu
+
+### Combat
+- Combat en temps réel dans une arène 3D. On se déplace librement sur le sol de l'arène.
+- **Manche** de 60 secondes. Gagne la manche celui qui met l'autre KO (barre de vie à 0) ou qui a le plus de vie à la fin du temps.
+- **Match** en 2 manches gagnantes.
+- **Coups de poing** et **coups de pied**. 3 coups rapides enchaînés = **combo** ; le dernier coup du combo casse la garde.
+- **Garde** (maintenir) : bloque la plupart des dégâts. Une garde au bon moment (« parade parfaite ») étourdit l'attaquant.
+- **Coup spécial** : propre à chaque perso, se recharge avec le temps.
+- **Super** : jauge qui se remplit quand on donne ET quand on reçoit des coups ; à 100 %, on peut lancer son super.
+- Effets des coups : recul, étourdissement, mise au sol (KO temporaire), projection en l'air.
+- **Saut** pour esquiver et attaquer depuis les airs.
+
+### Personnages
+Tous les persos ont les mêmes « emplacements », avec un contenu différent :
+- un style de combat (vitesse, force, portée),
+- un coup spécial unique,
+- un super unique,
+- une capacité passive (ex. : +10 % de dégâts sous 30 % de vie),
+- 2 combos signature.
+
+Roster de départ (à valider avec l'utilisateur) : 4 persos pour la première version, puis on en ajoute.
+
+### Arènes
+Lieux français reconnaissables (ex. : Assemblée nationale, plateau télé, marché, Élysée…).
+Plus tard : objets cassables, objets à ramasser comme armes, zones dangereuses signalées au sol.
+
+### Commandes
+- **Clavier** : ZQSD ou flèches = bouger · Espace = sauter · J = poing · K = pied · L = spécial · I = super · Shift = garde · Échap = pause.
+  (ZQSD car clavier AZERTY ; on acceptera aussi WASD.)
+- **Mobile (paysage)** : joystick virtuel à gauche ; boutons Poing, Pied, Saut, Spécial, Super, Garde à droite.
+- **Manette** : à ajouter plus tard (Gamepad API du navigateur).
+
+## Règles satire (vrais noms)
+- Le jeu est une **parodie humoristique**. Afficher un avertissement clair : « Jeu satirique, personnages caricaturés, aucun lien avec les personnes réelles ».
+- Se moquer du **personnage public** (petites phrases, tics, positions politiques connues), jamais de la vie privée, de la santé, de la famille, ni d'attaques racistes, sexistes, etc.
+- **Aucune photo** réelle : uniquement des caricatures créées pour le jeu.
+- Traiter tous les bords politiques de façon équilibrée.
+- Si le jeu devient public et populaire : faire relire par quelqu'un qui connaît le droit (droit à l'image en France).
+
+## Techno choisie (la plus simple pour de la 3D web)
+
+- **HTML + JavaScript** (pas de TypeScript, pour rester simple).
+- **Three.js** : la bibliothèque 3D la plus utilisée sur le web (affiche l'arène, les persos, la caméra, les lumières).
+- **Vite** : petit outil qui lance le jeu en local et le recharge tout seul à chaque modification. Commandes : `npm install` puis `npm run dev`.
+- **Pas de moteur physique** : la physique d'un jeu de combat est simple (gravité, sol, collisions entre boîtes). On la code nous-mêmes, c'est plus fluide et plus contrôlable.
+- **Boucle de jeu à pas fixe (60 fois par seconde)** : le jeu calcule toujours au même rythme, quelle que soit la vitesse de l'appareil. C'est ce qui rend les combats fluides et prépare le mode en ligne.
+- **Multijoueur en ligne (à la fin)** : **PeerJS** (connexion directe entre les deux joueurs via un lien d'invitation, pas de serveur à gérer). Si besoin plus tard : petit serveur Node.js.
+- **Mise en ligne** : hébergement gratuit (Netlify, Vercel ou GitHub Pages).
+- **Persos 3D (plus tard)** : modèles au format `.glb` (faits dans Blender ou commandés à un artiste), chargés par Three.js.
+
+### Organisation du code (prévue)
+```
+index.html
+src/
+  main.js          démarrage
+  game/            boucle de jeu, manches, règles
+  fighters/        logique d'un combattant + fiche de chaque perso (données)
+  input/           clavier, tactile, manette -> mêmes « actions »
+  ai/              l'ordinateur adversaire
+  render/          tout ce qui est Three.js (scène, caméra, modèles)
+  ui/              menus, barres de vie, chrono, boutons tactiles
+  net/             multijoueur en ligne (étape finale)
+public/assets/     modèles 3D, sons, images
+```
+Règle importante : **la logique du jeu ne dépend pas de l'affichage** (le « moteur » calcule, Three.js ne fait que dessiner). Ça simplifie le mode en ligne et l'IA.
+
+## Plan par étapes
+
+Chaque étape donne quelque chose de jouable à tester.
+
+1. **Arène vide** : sol 3D, lumière, caméra. Un perso (capsule) qui marche et saute au clavier.
+2. **Deux combattants** : un 2ᵉ perso immobile (punching-ball), poing et pied, barres de vie, recul quand on touche.
+3. **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
+4. **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».
+5. **IA basique** : l'ordi se déplace, attaque, se protège. 3 niveaux de difficulté.
+   → **Version 0.1 jouable** : 1 contre l'ordi, sur PC et mobile.
+6. **Menus** : écran titre, choix du perso, choix de l'arène, pause, revanche.
+7. **Personnages uniques** : 4 premiers persos avec stats, spécial, super, passif propres. Jauge spéciale et jauge super.
+8. **Ressenti des coups** (« game feel ») : petite pause à l'impact, tremblement de caméra, effets visuels, sons.
+9. **2 joueurs sur le même écran** (clavier partagé ou manettes).
+10. **Style visuel définitif** : choix du style (low-poly, cartoon, etc.), vrais modèles 3D des persos et animations, arènes décorées.
+11. **Plus de contenu** : plus de persos, arènes avec objets cassables / armes / dangers, mode tournoi.
+12. **Multijoueur en ligne** : salon, lien d'invitation à partager, combat à distance.
+13. **Finitions** : mise en ligne, installable sur téléphone (PWA), options (volume, qualité graphique), avertissement satire.
