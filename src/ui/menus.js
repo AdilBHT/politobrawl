@@ -25,6 +25,7 @@ export function createMenus({
   canPause,
   sound,
   gamepadNames,
+  portraits = {},
 }) {
   const screens = {};
   document.querySelectorAll('.screen').forEach((el) => {
@@ -109,13 +110,20 @@ export function createMenus({
   }
 
   // --- Cartes générées : combattants et arènes ---
-  function makeCard(container, { id, title, subtitle, color, onPick, onFocus }) {
+  function makeCard(container, { id, title, subtitle, color, image, onPick, onFocus }) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'card';
     b.dataset.id = id;
     b.innerHTML = `<span class="swatch"></span><b></b><small></small>`;
-    b.querySelector('.swatch').style.background = color;
+    const swatch = b.querySelector('.swatch');
+    swatch.style.background = color;
+    if (image) {
+      swatch.style.backgroundImage = `url("${image}")`;
+      swatch.style.backgroundSize = 'cover';
+      swatch.style.backgroundPosition = 'center';
+      swatch.classList.add('portrait');
+    }
     b.querySelector('b').textContent = title;
     b.querySelector('small').textContent = subtitle;
     b.addEventListener('click', () => {
@@ -170,6 +178,7 @@ export function createMenus({
       title: c.name,
       subtitle: c.title,
       color: hex(c.color),
+      image: portraits[c.id],
       onPick: pickCharacter,
       onFocus: (id) => {
         showCharacterInfo(id);

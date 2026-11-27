@@ -1,9 +1,10 @@
-// Apparence 3D d'un combattant (pour l'instant : une capsule avec des yeux,
-// un poing et un pied qui sortent quand il frappe).
+// Apparence 3D d'un combattant : sa figurine (voir figure.js) + les effets qui
+// l'accompagnent (bouclier de garde, étoiles, flash, onde de choc, aura, ombre...).
 // Ce fichier lit l'état calculé par fighter.js et l'affiche ; il ne change rien à la logique.
 
 import * as THREE from 'three';
 import { DOWN_FRAMES } from '../fighters/fighter.js';
+import { buildFigure, poseFigure } from './figure.js';
 
 // Avancement d'un coup, de 0 (au repos) à 1 (bras / jambe tendu).
 function attackExtension(f) {
@@ -15,37 +16,20 @@ function attackExtension(f) {
   return Math.max(0, 1 - (t - move.startup - move.active) / move.recovery);
 }
 
-export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
+function disposeTree(obj) {
+  obj.traverse((o) => {
+    o.geometry?.dispose();
+    if (o.material && !o.userData.isOutline) o.material.dispose();
+  });
+}
+
+export function createFighterView(scene) {
   const root = new THREE.Group(); // position + orientation
   const body = new THREE.Group(); // écrasement / étirement / inclinaison
   root.add(body);
-
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.5 });
-  const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 8, 16), bodyMat);
-  capsule.position.y = 0.95; // la capsule fait 1,9 m : ses pieds touchent le sol
-  capsule.castShadow = true;
-  body.add(capsule);
-
-  // Yeux sur l'avant (+Z) pour voir dans quelle direction le perso regarde.
-  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 });
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), white);
-    eye.position.set(side * 0.18, 1.45, 0.42);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), black);
-    pupil.position.set(0, 0, 0.09);
-    eye.add(pupil);
-    body.add(eye);
-  }
-
-  // Poing et pied : cachés au repos, ils sortent pendant un coup.
-  const limbMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e6, roughness: 0.4 });
-  const fist = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), limbMat);
-  fist.castShadow = true;
-  root.add(fist);
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.42), limbMat);
-  foot.castShadow = true;
-  root.add(foot);
+  let fig = null;
+  let runPhase = 0;
+  let lastTime = performance.now();
 
   // Bouclier de garde, devant le perso.
   const shieldMat = new THREE.MeshBasicMaterial({
@@ -55,12 +39,9 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const shield = new THREE.Mesh(
-    new THREE.SphereGeometry(0.85, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
-    shieldMat,
-  );
+  const shield = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), shieldMat);
   shield.rotation.x = Math.PI / 2; // la calotte regarde vers l'avant
-  shield.position.set(0, 1.0, 0.05);
+  shield.position.set(0, 1.1, 0.1);
   root.add(shield);
 
   // Étoiles qui tournent au-dessus de la tête quand on est étourdi.
@@ -72,22 +53,13 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
     star.position.set(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45);
     stars.add(star);
   }
-  stars.position.y = 2.15;
+  stars.position.y = 2.25;
   root.add(stars);
-
-  // Ombre ronde toujours au sol (aide à juger la hauteur pendant un saut).
-  const blob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 24),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }),
-  );
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.01;
-  scene.add(blob);
 
   // Flash du selfie (disque blanc devant le perso)
   const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
   const flashDisc = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), flashMat);
-  flashDisc.position.set(0.25, 1.6, 0.75);
+  flashDisc.position.set(0.3, 1.75, 0.8);
   root.add(flashDisc);
 
   // Onde de choc au sol (super de Le Pen)
@@ -107,14 +79,23 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
   const auraMat = new THREE.MeshBasicMaterial({
     color: 0xffd23f,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.25,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  const aura = new THREE.Mesh(new THREE.CapsuleGeometry(0.75, 1.0, 6, 16), auraMat);
-  aura.position.y = 0.95;
+  const aura = new THREE.Mesh(new THREE.CapsuleGeometry(0.75, 1.1, 6, 16), auraMat);
+  aura.position.y = 1.05;
   aura.visible = false;
   root.add(aura);
+
+  // Ombre ronde toujours au sol (aide à juger la hauteur pendant un saut).
+  const blob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 24),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }),
+  );
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.01;
+  scene.add(blob);
 
   // Anneau de couleur sous les pieds (mode 2 joueurs : bleu = J1, rouge = J2)
   const markerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
@@ -134,9 +115,19 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
 
   scene.add(root);
 
+  // Matériaux qui deviennent blancs quand le perso est touché
+  let flashMats = [];
+
   return {
-    setColor(hex) {
-      bodyMat.color.set(hex);
+    // Change de personnage (reconstruit la figurine). suitShift fonce/éclaircit le costume.
+    setCharacter(char, { suitShift = 0 } = {}) {
+      if (fig) {
+        body.remove(fig.root);
+        disposeTree(fig.root);
+      }
+      fig = buildFigure(char.look, { badgeColor: char.color, suitShift });
+      body.add(fig.root);
+      flashMats = [fig.mats.skin, fig.mats.suit, fig.mats.shirt, fig.mats.hair];
     },
     // Couleur de l'anneau sous les pieds, ou null pour le cacher.
     setMarker(hex) {
@@ -144,7 +135,11 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       if (hex !== null) markerMat.color.set(hex);
     },
     // alpha : position entre le pas précédent et l'actuel (0 à 1)
-    update(f, alpha, hitbox = null) {
+    update(f, alpha, hitbox = null, { celebrate = false } = {}) {
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
       const x = f.prevPos.x + (f.pos.x - f.prevPos.x) * alpha;
       const y = f.prevPos.y + (f.pos.y - f.prevPos.y) * alpha;
       const z = f.prevPos.z + (f.pos.z - f.prevPos.z) * alpha;
@@ -165,9 +160,8 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       // Étirement en l'air, écrasement à l'atterrissage : rend le saut plus vivant.
       let stretch = 1;
       if (down) stretch = 1;
-      else if (!f.onGround) stretch = 1 + Math.min(Math.abs(f.vel.y) * 0.012, 0.15);
-      else if (f.landedTimer < 0.12) stretch = 1 - 0.18 * (1 - f.landedTimer / 0.12);
-      if (f.state === 'block') stretch *= 0.92; // un peu accroupi en garde
+      else if (!f.onGround) stretch = 1 + Math.min(Math.abs(f.vel.y) * 0.008, 0.1);
+      else if (f.landedTimer < 0.12) stretch = 1 - 0.14 * (1 - f.landedTimer / 0.12);
       body.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
 
       // --- Coups ---
@@ -178,33 +172,35 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       const inActive = attacking && f.stateFrame > move.startup && f.stateFrame <= move.startup + move.active;
       const activeProgress = attacking ? Math.max(0, Math.min(1, (f.stateFrame - move.startup) / move.active)) : 0;
 
-      fist.visible = ['punch', 'rush', 'strike', 'spin', 'flash'].includes(anim);
-      foot.visible = anim === 'kick';
-      fist.scale.setScalar(anim === 'strike' ? 1.9 : 1);
-      limbMat.color.set(anim === 'strike' ? 0xffd23f : 0xf5f0e6);
-      limbMat.emissive.set(anim === 'strike' ? 0x664400 : 0x000000);
-      if (anim === 'punch' || anim === 'strike') fist.position.set(0.15, 1.3, 0.35 + ext * 0.75);
-      if (anim === 'rush') fist.position.set(Math.sin(f.stateFrame * 1.3) * 0.25, 1.25, 0.4 + ext * 0.6);
-      if (anim === 'spin') fist.position.set(0.55 + ext * 0.4, 1.1, 0);
-      if (anim === 'flash') fist.position.set(0.25, 1.55, 0.45); // le téléphone levé
-      if (anim === 'kick') foot.position.set(0.15, 0.35 + ext * 0.4, 0.3 + ext * 0.9);
-
       // Inclinaison du corps selon le coup, et vers l'arrière quand on vient d'encaisser.
       let lean = 0;
-      if (anim === 'punch' || anim === 'strike') lean = ext * 0.18;
-      if (anim === 'kick') lean = -ext * 0.22;
+      if (anim === 'punch' || anim === 'strike') lean = ext * 0.12;
+      if (anim === 'kick') lean = -ext * 0.25;
       if (anim === 'charge' || anim === 'rush') lean = ext * 0.4;
-      if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.25 * ext : 0.3 * ext;
-      if (f.state === 'hitstun' && !f.dizzy) lean = -0.35 * (1 - f.stateFrame / f.hitstunFrames);
+      if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.2 * ext : 0.25 * ext;
+      if (f.state === 'hitstun' && !f.dizzy) lean = -0.3 * (1 - f.stateFrame / f.hitstunFrames);
 
       // Toupie : le corps tourne sur lui-même pendant l'impact.
       body.rotation.y = anim === 'spin' && f.stateFrame > move.startup ? activeProgress * Math.PI * 4 : 0;
 
-      // Préparation de l'onde de choc : on s'accroupit, puis on frappe le sol.
-      if (anim === 'slam') {
-        const sq = f.stateFrame <= move.startup ? 1 - 0.25 * ext : 1.08;
-        body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+      // Au sol : couché sur le dos, puis on se relève à la fin.
+      let lying = 0;
+      if (down) {
+        lying = Math.min(1, f.stateFrame / 10);
+        if (f.state === 'knockdown') lying *= Math.min(1, (DOWN_FRAMES - f.downTimer) / 12);
       }
+      body.rotation.x = lean * (1 - lying) - (Math.PI / 2) * lying;
+      body.position.y = 0.35 * lying; // pour ne pas s'enfoncer dans le sol
+      body.rotation.z = f.dizzy ? Math.sin((now / 1000) * 9) * 0.1 : 0;
+
+      // Pose de la figurine (bras, jambes, visage)
+      const speed = Math.hypot(f.vel.x, f.vel.z);
+      runPhase += speed * dt * 1.7;
+      if (fig) {
+        poseFigure(fig, f, { anim, ext, inActive, attacking, move, activeProgress, t: now / 1000, runPhase, celebrate });
+      }
+
+      // Onde de choc
       shockRing.visible = anim === 'slam' && inActive;
       if (shockRing.visible) {
         const r = 0.6 + activeProgress * move.radius;
@@ -220,29 +216,12 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       aura.visible = !!(attacking && move.invulnStartup && f.stateFrame <= move.startup);
       if (aura.visible) aura.scale.setScalar(1 + 0.08 * Math.sin(f.stateFrame * 0.8));
 
-      // Charge blindée : bouclier doré devant
-      const charging = anim === 'charge' && f.stateFrame <= move.startup + move.active;
-
-      // Au sol : couché sur le dos, puis on se relève à la fin.
-      let lying = 0;
-      if (down) {
-        lying = Math.min(1, f.stateFrame / 10);
-        if (f.state === 'knockdown') lying *= Math.min(1, (DOWN_FRAMES - f.downTimer) / 12);
-      }
-      body.rotation.x = lean * (1 - lying) - (Math.PI / 2) * lying;
-      body.position.y = 0.5 * lying; // pour ne pas s'enfoncer dans le sol
-
-      // Étourdi : le perso vacille et des étoiles tournent au-dessus de sa tête.
-      const t = performance.now() / 1000;
+      // Étoiles quand il est étourdi
       stars.visible = f.dizzy;
-      if (f.dizzy) {
-        stars.rotation.y = t * 6;
-        body.rotation.z = Math.sin(t * 9) * 0.12;
-      } else {
-        body.rotation.z = 0;
-      }
+      if (f.dizzy) stars.rotation.y = (now / 1000) * 6;
 
-      // Bouclier : bleu en garde, flash blanc si un coup est bloqué, doré si parade.
+      // Bouclier : bleu en garde, flash blanc si un coup est bloqué, doré si parade ou charge.
+      const charging = anim === 'charge' && f.stateFrame <= move.startup + move.active;
       shield.visible = f.state === 'block' || f.guardFlash > 0 || charging;
       if (charging) {
         shieldMat.color.set(0xffc94a);
@@ -259,7 +238,8 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       root.visible = !(f.invuln > 0 && Math.floor(f.invuln / 4) % 2 === 0);
 
       // Flash blanc quand on est touché
-      bodyMat.emissive.setRGB(1, 1, 1).multiplyScalar(f.hitFlash / 8);
+      const flash = f.hitFlash / 8;
+      for (const m of flashMats) m.emissive.setScalar(flash * 0.9);
 
       blob.position.x = x;
       blob.position.z = z;

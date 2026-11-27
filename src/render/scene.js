@@ -74,7 +74,10 @@ export function createScene(container) {
     // Sur un écran étroit (téléphone en portrait), on recule pour tout voir.
     camera.fov = camera.aspect < 1 ? 70 : 50;
     camera.updateProjectionMatrix();
+    // Petit écran (téléphone à l'horizontale) : la caméra se rapproche pour mieux voir les persos.
+    baseZoom = h < 500 ? 0.8 : 1;
   }
+  let baseZoom = 1;
   window.addEventListener('resize', resize);
   resize();
 
@@ -109,7 +112,7 @@ export function createScene(container) {
     followCamera(point, dtSeconds, targetZoom = 1) {
       const t = 1 - Math.exp(-CAMERA_FOLLOW * dtSeconds);
       cameraTarget.lerp(new THREE.Vector3(point.x, 1, point.z * 0.6), t);
-      zoom += (targetZoom - zoom) * (1 - Math.exp(-5 * dtSeconds));
+      zoom += (targetZoom * baseZoom - zoom) * (1 - Math.exp(-5 * dtSeconds));
       camera.position.copy(cameraTarget).addScaledVector(CAMERA_OFFSET, zoom);
       camera.lookAt(cameraTarget);
       camera.position.add(shakeOffset(dtSeconds));

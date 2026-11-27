@@ -17,7 +17,7 @@ ressenti des combats, **jamais** ses images, son nom, ses textes ou ses personna
 | Sujet | Choix |
 |---|---|
 | Vue | **3D** (arène 3D, caméra qui suit les deux combattants) |
-| Graphismes | **Formes simples d'abord** (capsules, cubes, sphères colorées). Le style final sera choisi plus tard. Objectif final : que ça ne fasse **pas** « dessiné par l'IA ». |
+| Graphismes | **Figurines caricatures** façon dessin animé : grosse tête, petit corps, rendu « toon » (3 tons) + contour noir, visages expressifs. Tout est construit par le code (pas d'images ni de modèles externes). Objectif : que ça ne fasse **pas** « dessiné par l'IA ». |
 | Personnages | **Vrais noms** des personnalités politiques françaises (voir « Règles satire » ci-dessous) |
 | Modes | Solo contre l'ordi d'abord, puis 2 joueurs même écran, **multijoueur en ligne à la fin** |
 | Mobile | Obligatoire : joystick virtuel + boutons tactiles, mode paysage |
@@ -149,7 +149,10 @@ Chaque étape donne quelque chose de jouable à tester.
    `src/input/input.js` répartit clavier / tactile / manettes entre J1 et J2 (`setMode('solo' | 'versus')`).
    Même perso des deux côtés autorisé (J2 plus foncé, anneaux bleu / rouge sous les pieds).
    Testé avec des manettes simulées (pas encore avec une vraie manette).
-10. **Style visuel définitif** : choix du style (low-poly, cartoon, etc.), vrais modèles 3D des persos et animations, arènes décorées.
+10. ✅ **Style visuel définitif** : choix du style (low-poly, cartoon, etc.), vrais modèles 3D des persos et animations, arènes décorées.
+    `src/render/figure.js` : figurines (squelette d'articulations, coiffures, visages, poses calculées par le code).
+    `src/render/toon.js` : matériaux 3 tons + contours. `src/render/portraits.js` : portraits des cartes du menu.
+    Apparence de chaque perso : champ `look` dans `characters.js`. Caméra plus proche sur petit écran.
 11. **Plus de contenu** : plus de persos, arènes avec objets cassables / armes / dangers, mode tournoi.
 12. **Multijoueur en ligne** : salon, lien d'invitation à partager, combat à distance.
 13. **Finitions** : mise en ligne, installable sur téléphone (PWA), options (volume, qualité graphique), avertissement satire.

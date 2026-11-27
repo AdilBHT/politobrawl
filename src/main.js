@@ -1,6 +1,5 @@
 // Point de départ du jeu : on assemble les morceaux et on lance la boucle.
 
-import * as THREE from 'three';
 import { startLoop } from './game/loop.js';
 import { createInput } from './input/input.js';
 import {
@@ -28,6 +27,8 @@ import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createProjectileView } from './render/projectileView.js';
 import { createEffects } from './render/effects.js';
+import { createPortraits } from './render/portraits.js';
+import { CHARACTERS } from './fighters/characters.js';
 import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
@@ -51,8 +52,8 @@ const rival = createFighter(SPAWNS[1], getCharacter('melenchon'));
 const fighters = [player, rival];
 const playerView = createFighterView(view.scene);
 const rivalView = createFighterView(view.scene);
-playerView.setColor(player.char.color);
-rivalView.setColor(rival.char.color);
+playerView.setCharacter(player.char);
+rivalView.setCharacter(rival.char);
 const projectiles = []; // ondes en vol
 const projectileView = createProjectileView(view.scene);
 const effects = createEffects(view.scene);
@@ -60,7 +61,9 @@ const sound = createSound();
 
 // Vibration du téléphone (seulement sur écran tactile, si le téléphone le permet).
 function vibrate(ms) {
-  if (document.body.classList.contains('touch')) navigator.vibrate?.(ms);
+  // (le navigateur refuse tant que le joueur n'a pas touché l'écran)
+  const activated = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
+  if (activated && document.body.classList.contains('touch')) navigator.vibrate?.(ms);
 }
 
 // Flash blanc de tout l'écran (K.O., parade).
@@ -84,13 +87,6 @@ const NO_INPUT = {
   guardHeld: false,
   confirmPressed: false,
 };
-
-// Version un peu plus claire ou plus foncée d'une couleur (même perso des deux côtés).
-function shiftColor(hex, amount) {
-  const c = new THREE.Color(hex);
-  c.offsetHSL(0, 0, amount);
-  return c.getHex();
-}
 
 const game = {
   hitstop: 0, // frames de micro-pause restantes (tout est figé à l'impact)
@@ -142,9 +138,9 @@ const menus = createMenus({
     setCharacter(player, c1);
     setCharacter(rival, c2);
     view.setArena(arena);
-    playerView.setColor(c1.color);
+    playerView.setCharacter(c1);
     // Même perso des deux côtés (possible à 2 joueurs) : on fonce la couleur du joueur 2.
-    rivalView.setColor(c1.id === c2.id ? shiftColor(c2.color, -0.25) : c2.color);
+    rivalView.setCharacter(c2, { suitShift: c1.id === c2.id ? -0.12 : 0 });
     playerView.setMarker(mode === 'versus' ? 0x3b6fd8 : null);
     rivalView.setMarker(mode === 'versus' ? 0xd8343a : null);
     game.mode = mode;
@@ -187,11 +183,15 @@ const menus = createMenus({
     view.setArena(id);
   },
   onPreviewCharacter(id) {
-    playerView.setColor(getCharacter(id).color);
+    if (id !== player.char.id) {
+      setCharacter(player, getCharacter(id));
+      playerView.setCharacter(player.char);
+    }
   },
   canPause: () => game.inMatch && match.state.phase !== 'matchOver',
   sound,
   gamepadNames: () => controls.gamepadNames(),
+  portraits: createPortraits(CHARACTERS),
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
@@ -377,8 +377,14 @@ function render(alpha) {
   const dt = Math.min((now - lastRender) / 1000, 0.1);
   lastRender = now;
 
-  playerView.update(player, alpha, game.showHitboxes ? getHitbox(player) : null);
-  rivalView.update(rival, alpha, game.showHitboxes ? getHitbox(rival) : null);
+  // Fin de manche : le gagnant fait sa danse de victoire.
+  const roundDone = game.inMatch && ['roundOver', 'matchOver'].includes(match.state.phase) && game.slowmo === 0;
+  playerView.update(player, alpha, game.showHitboxes ? getHitbox(player) : null, {
+    celebrate: roundDone && player.health > rival.health,
+  });
+  rivalView.update(rival, alpha, game.showHitboxes ? getHitbox(rival) : null, {
+    celebrate: roundDone && rival.health > player.health,
+  });
 
   if (game.inMatch) {
     if (game.superUser) {

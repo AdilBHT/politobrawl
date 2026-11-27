@@ -1013,3 +1013,18 @@ body.touch #hud .help-versus {
 body.touch .touch-only {
   display: block;
 }
+
+/* Portraits des persos sur les cartes du menu */
+.overlay .card .swatch.portrait {
+  width: 84px;
+  height: 84px;
+  border-width: 3px;
+  box-shadow: inset 0 -10px 16px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-height: 500px) {
+  .overlay .card .swatch.portrait {
+    width: 52px;
+    height: 52px;
+  }
+}

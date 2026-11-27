@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { ARENA_HALF_SIZE } from '../game/arena.js';
+import { toonMaterial, addOutline } from './toon.js';
 
 const H = ARENA_HALF_SIZE;
 const GROUND_Y = -0.9; // le ring est une estrade, le sol autour est plus bas
@@ -31,14 +32,16 @@ function shade(hex, amount) {
   return `#${c.getHexString()}`;
 }
 
-const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
+// Matériau « dessin animé » (les réglages de rugosité / métal ne servent pas en style toon).
+const std = (color, { roughness, metalness, ...extra } = {}) => toonMaterial(color, extra);
+const toonMap = (map, extra = {}) => toonMaterial(0xffffff, { map, ...extra });
 
 // Le ring : sol texturé, socle, bordures sur les 4 côtés et poteaux aux coins.
 function buildRing(group, { floor, border, post, base }) {
   const size = H * 2;
   const floorMesh = new THREE.Mesh(
     new THREE.BoxGeometry(size, 0.4, size),
-    new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }),
+    toonMap(floor),
   );
   floorMesh.position.y = -0.2;
   floorMesh.receiveShadow = true;
@@ -60,6 +63,7 @@ function buildRing(group, { floor, border, post, base }) {
       piece.position.set(along * Math.cos(angle) + z * Math.sin(angle), 0.15, -along * Math.sin(angle) + z * Math.cos(angle));
       piece.rotation.y = angle;
       piece.castShadow = true;
+      addOutline(piece, 0.03);
       group.add(piece);
     }
   }
@@ -70,6 +74,7 @@ function buildRing(group, { floor, border, post, base }) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 16), postMat);
       p.position.set(sx * (H + 0.15), 0.8, sz * (H + 0.15));
       p.castShadow = true;
+      addOutline(p, 0.03);
       group.add(p);
     }
   }
@@ -95,7 +100,7 @@ function buildFlag(group, x, z) {
   });
   const flag = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 1.2),
-    new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 }),
+    toonMap(tex, { side: THREE.DoubleSide }),
   );
   flag.position.set(x + 0.95, GROUND_Y + 5.3, z);
   group.add(flag);
@@ -157,6 +162,28 @@ function buildHemicycle(group) {
 
   buildFlag(group, -13, -13);
   buildFlag(group, 12, -13);
+
+  // La tribune (pupitre de l'orateur) derrière le ring
+  const wood = std(0x7a4a26);
+  const tribune = new THREE.Group();
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 1.2), wood);
+  desk.position.y = 0.7;
+  addOutline(desk, 0.03);
+  tribune.add(desk);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.05), std(0xf2f2f2));
+  panel.position.set(0, 0.75, 0.62);
+  tribune.add(panel);
+  ['#2a4fa8', '#f2f2f2', '#d23a3a'].forEach((c, i) => {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.9, 0.06), std(c));
+    stripe.position.set((i - 1) * 0.86, 0.75, 0.63);
+    tribune.add(stripe);
+  });
+  const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 6), std(0x222222));
+  mic.position.set(0, 1.65, 0.3);
+  mic.rotation.x = 0.4;
+  tribune.add(mic);
+  tribune.position.set(0, GROUND_Y, -13.2);
+  group.add(tribune);
 
   return {
     background: 0xd9c7a5,
@@ -236,6 +263,22 @@ function buildTvStudio(group) {
     group.add(col);
   }
 
+  // Pupitres de débat de chaque côté du ring
+  for (const side of [-1, 1]) {
+    const podium = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 1.5, 6), std(0x1d2240));
+    base.position.y = 0.75;
+    addOutline(base, 0.03);
+    podium.add(base);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.8), std(side < 0 ? 0x29d3ff : 0xff4fcf, { emissive: side < 0 ? 0x0a4a5a : 0x5a0a44 }));
+    top.position.y = 1.56;
+    top.rotation.x = -0.2;
+    podium.add(top);
+    podium.position.set(side * 12.8, GROUND_Y, 5);
+    podium.rotation.y = -side * 0.6;
+    group.add(podium);
+  }
+
   // Faisceaux de projecteurs (cônes transparents)
   const beamMat = (c) =>
     new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -253,8 +296,8 @@ function buildTvStudio(group) {
   return {
     background: 0x0b0f1e,
     fog: [30, 70],
-    hemi: [0x8fa6ff, 0x1a0f2a, 1.0],
-    sun: [0xffffff, 2.0],
+    hemi: [0xa8b8ff, 0x3a2f4a, 1.5],
+    sun: [0xffffff, 2.5],
   };
 }
 
@@ -278,7 +321,7 @@ function buildMarket(group) {
       }
     }, repeat);
   buildRing(group, { floor: cobbles(0xb9ad9a), border: [0x8a5a2b, 0x6e4520, 0x8a5a2b], post: 0x6e4520, base: 0x6b625a });
-  buildGround(group, new THREE.MeshStandardMaterial({ map: cobbles(0x8d8579, 10), roughness: 1 }));
+  buildGround(group, toonMap(cobbles(0x8d8579, 10)));
 
   // Étals avec auvents rayés et fruits / légumes
   const awningColors = ['#d23a3a', '#2f8f4e', '#2a4fa8', '#e08a1e'];
@@ -316,7 +359,7 @@ function buildMarket(group) {
     });
     const awning = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 2),
-      new THREE.MeshStandardMaterial({ map: stripes, side: THREE.DoubleSide, roughness: 0.9 }),
+      toonMap(stripes, { side: THREE.DoubleSide }),
     );
     awning.position.set(0, 2.7, 0);
     awning.rotation.x = -Math.PI / 2 + 0.25;
