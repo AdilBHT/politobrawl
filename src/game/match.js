@@ -1,5 +1,6 @@
 // Déroulement d'un match : manches, chrono, K.O., victoire.
 //
+//   waiting   : avant le match (choix de l'adversaire)
 //   intro     : « MANCHE 1 » puis « COMBATTEZ ! » (personne ne peut bouger)
 //   fight     : le combat, avec le chrono de 60 s
 //   roundOver : K.O. ou temps écoulé, petite pause
@@ -13,7 +14,8 @@ const ROUND_OVER_FRAMES = 160;
 
 export function createMatch({ hud, onRoundStart, onMatchOver }) {
   const m = {
-    phase: 'intro',
+    phase: 'waiting', // en attente du choix de l'adversaire
+
     phaseFrame: 0,
     round: 1,
     timer: ROUND_SECONDS * 60, // en frames
@@ -45,8 +47,6 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
     else hud.showMessage(winner === -1 ? 'ÉGALITÉ' : 'TEMPS ÉCOULÉ', 1500);
   }
 
-  startRound();
-
   return {
     state: m,
     // Les combattants peuvent-ils agir ?
@@ -60,6 +60,7 @@ export function createMatch({ hud, onRoundStart, onMatchOver }) {
     },
     // Appelé à chaque pas de jeu.
     update(p1, p2) {
+      if (m.phase === 'waiting' || m.phase === 'matchOver') return;
       m.phaseFrame++;
 
       if (m.phase === 'intro') {

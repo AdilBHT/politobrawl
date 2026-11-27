@@ -10,9 +10,11 @@ import {
   freezeFighter,
   MAX_HEALTH,
 } from './fighters/fighter.js';
-import { resolveAttack, separateFighters, getHitbox } from './game/combat.js';
+import { resolveExchange, separateFighters, getHitbox } from './game/combat.js';
 import { createMatch } from './game/match.js';
 import { createSparring } from './ai/sparring.js';
+import { createBot } from './ai/bot.js';
+import { createDifficultyMenu } from './ui/difficultyMenu.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createHud } from './ui/hud.js';
@@ -24,7 +26,7 @@ setupFullscreen();
 
 const view = createScene(document.getElementById('game'));
 const controls = createInput();
-const hud = createHud({ leftName: 'Joueur', rightName: 'Sparring' });
+const hud = createHud({ leftName: 'Joueur', rightName: 'Ordinateur' });
 
 const SPAWNS = [
   { x: -2.5, z: 0, facing: Math.PI / 2 },
@@ -35,7 +37,8 @@ const rival = createFighter(SPAWNS[1]);
 const fighters = [player, rival];
 const playerView = createFighterView(view.scene, { color: 0x3b6fd8 });
 const rivalView = createFighterView(view.scene, { color: 0xd8573b });
-const sparring = createSparring();
+let opponentBrain = createSparring(); // remplacé selon l'adversaire choisi
+let opponentLevel = 'medium';
 
 const NO_INPUT = {
   moveX: 0,
@@ -64,14 +67,39 @@ const match = createMatch({
   },
   onMatchOver(winner) {
     const title = winner === 0 ? 'VICTOIRE !' : winner === 1 ? 'DÉFAITE…' : 'MATCH NUL';
-    hud.showResult(title, rematch);
+    hud.showResult(title, { onRematch: rematch, onChange: changeOpponent });
   },
 });
 
+// Lance un match contre l'adversaire choisi.
+function startMatch(level) {
+  opponentLevel = level;
+  rematch();
+}
+
 function rematch() {
+  if (opponentLevel === 'training') {
+    opponentBrain = createSparring();
+    hud.setNames('Joueur', 'Entraînement');
+  } else {
+    opponentBrain = createBot(opponentLevel);
+    hud.setNames('Joueur', `${opponentBrain.label} (ordi)`);
+  }
   hud.hideResult();
   match.restart();
 }
+
+function changeOpponent() {
+  hud.hideResult();
+  menu.show();
+}
+
+const menu = createDifficultyMenu(startMatch);
+
+// Échap sur l'écran de fin : changer d'adversaire.
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && hud.resultVisible) changeOpponent();
+});
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
 window.addEventListener('keydown', (e) => {
@@ -91,7 +119,7 @@ function update(dt) {
   const fighting = match.fighting;
   const raw = controls.read();
   const playerInput = fighting ? raw : NO_INPUT;
-  const rivalInput = fighting ? sparring.think(rival, player) : NO_INPUT;
+  const rivalInput = fighting ? opponentBrain.think(rival, player) : NO_INPUT;
 
   if (hud.resultVisible) {
     if (raw.confirmPressed) rematch();
@@ -115,8 +143,7 @@ function update(dt) {
   separateFighters(player, rival);
 
   // Les deux peuvent se toucher en même temps (coups simultanés).
-  const e1 = resolveAttack(player, rival);
-  const e2 = resolveAttack(rival, player);
+  const [e1, e2] = resolveExchange(player, rival);
   if (e1) announce(e1, 0);
   if (e2) announce(e2, 1);
   game.hitstop = Math.max(e1?.hitstop ?? 0, e2?.hitstop ?? 0);
@@ -145,4 +172,4 @@ function render(alpha) {
 startLoop({ update, render });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match };
+window.__game = { player, rival, game, match, startMatch };

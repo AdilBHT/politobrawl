@@ -27,16 +27,33 @@
       </div>
       <div id="message"></div>
       <div class="help">
-        <b>POLITOBRAWL</b> étape 4 · ZQSD : bouger · Espace : sauter · J : poing · K : pied · Shift : garde · H : zones de frappe
+        <b>POLITOBRAWL</b> v0.1 · ZQSD : bouger · Espace : sauter · J : poing · K : pied · Shift : garde · H : zones de frappe
+      </div>
+    </div>
+
+    <!-- Choix de l'adversaire (sera remplacé par les vrais menus à l'étape 6) -->
+    <div id="difficulty" class="overlay show">
+      <div class="panel">
+        <h2>POLITOBRAWL</h2>
+        <p class="subtitle">Choisis ton adversaire</p>
+        <div class="choices">
+          <button type="button" data-level="easy"><b>Stagiaire</b><small>facile<span class="key"> · touche 1</span></small></button>
+          <button type="button" data-level="medium"><b>Député</b><small>moyen<span class="key"> · touche 2</span></small></button>
+          <button type="button" data-level="hard"><b>Président</b><small>difficile<span class="key"> · touche 3</span></small></button>
+          <button type="button" data-level="training" class="secondary"><b>Entraînement</b><small>il ne bouge pas<span class="key"> · touche 4</span></small></button>
+        </div>
       </div>
     </div>
 
     <!-- Écran de fin de match -->
-    <div id="result">
+    <div id="result" class="overlay">
       <div class="panel">
         <h1></h1>
-        <button type="button">Revanche</button>
-        <p class="hint">ou appuie sur Entrée</p>
+        <div class="choices row">
+          <button type="button" class="rematch">Revanche</button>
+          <button type="button" class="change secondary">Changer d'adversaire</button>
+        </div>
+        <p class="hint">Entrée : revanche · Échap : changer d'adversaire</p>
       </div>
     </div>
 

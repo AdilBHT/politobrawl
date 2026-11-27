@@ -48,15 +48,32 @@ function stun(f, frames, dizzy = false) {
 // 'hit' (touché), 'block' (bloqué), 'parry' (parade parfaite),
 // 'guardbreak' (garde cassée), 'ko'.
 export function resolveAttack(attacker, target) {
+  const hit = checkHit(attacker, target);
+  return hit ? applyHit(attacker, target, hit) : null;
+}
+
+// Résout les coups des deux combattants EN MÊME TEMPS : si les deux se
+// touchent à la même frame, les deux coups comptent (personne n'est avantagé).
+export function resolveExchange(a, b) {
+  const hitA = checkHit(a, b);
+  const hitB = checkHit(b, a);
+  return [hitA ? applyHit(a, b, hitA) : null, hitB ? applyHit(b, a, hitB) : null];
+}
+
+// Est-ce que le coup de l'attaquant touche la cible à cette frame ?
+// Renvoie les infos du coup (copiées, car l'attaquant peut être touché juste après).
+function checkHit(attacker, target) {
   const box = getHitbox(attacker);
   if (!box || attacker.attack.hasHit) return null;
   // On ne frappe pas quelqu'un au sol, K.O. ou qui se relève (invincible).
   if (target.invuln > 0 || target.state === 'knockdown' || target.state === 'ko') return null;
   if (!hitboxTouches(box, target)) return null;
-
-  const { move, comboStep } = attacker.attack;
-  const finisher = comboStep >= COMBO.maxSteps;
   attacker.attack.hasHit = true; // un coup ne touche qu'une fois
+  return { move: attacker.attack.move, comboStep: attacker.attack.comboStep, block: target.state === 'block', blockFrame: target.stateFrame };
+}
+
+function applyHit(attacker, target, { move, comboStep, block, blockFrame }) {
+  const finisher = comboStep >= COMBO.maxSteps;
 
   // Direction du recul : de l'attaquant vers la cible.
   let dx = target.pos.x - attacker.pos.x;
@@ -75,9 +92,9 @@ export function resolveAttack(attacker, target) {
   const facingHit =
     Math.abs(angleDiff(target.facing, towardAttacker)) < (GUARD.frontAngle * Math.PI) / 180;
 
-  if (target.state === 'block' && facingHit) {
+  if (block && facingHit) {
     // Parade parfaite : garde levée juste avant l'impact -> l'attaquant est étourdi.
-    if (target.stateFrame <= GUARD.parryWindow && target.blockstun === 0) {
+    if (blockFrame <= GUARD.parryWindow && target.blockstun === 0) {
       stun(attacker, GUARD.parryStun, true);
       target.guardFlash = 12;
       target.parryFlash = true;

@@ -111,8 +111,13 @@ Chaque étape donne quelque chose de jouable à tester.
 4. ✅ **Combat complet** : garde, combos à 3 coups, étourdissement, mise au sol, chrono 60 s, manches, écran « Victoire ».
    Réglages garde / combos dans `moves.js` (`GUARD`, `COMBO`) ; manches dans `src/game/match.js`.
    Adversaire provisoire : `src/ai/sparring.js` (immobile, riposte quand on est à portée).
-5. **IA basique** : l'ordi se déplace, attaque, se protège. 3 niveaux de difficulté.
+5. ✅ **IA basique** : l'ordi se déplace, attaque, se protège. 3 niveaux de difficulté.
    → **Version 0.1 jouable** : 1 contre l'ordi, sur PC et mobile.
+   `src/ai/bot.js` : niveaux Stagiaire / Député / Président (réglages dans `DIFFICULTIES`).
+   L'IA utilise les mêmes commandes qu'un joueur (pas de triche). Écran de choix provisoire :
+   `src/ui/difficultyMenu.js` (+ mode Entraînement). Les coups simultanés comptent tous les deux
+   (`resolveExchange` dans `combat.js`).
+   Résultats de simulation : un joueur qui tape sans se protéger bat le Stagiaire, perd contre Député et Président.
 6. **Menus** : écran titre, choix du perso, choix de l'arène, pause, revanche.
 7. **Personnages uniques** : 4 premiers persos avec stats, spécial, super, passif propres. Jauge spéciale et jauge super.
 8. **Ressenti des coups** (« game feel ») : petite pause à l'impact, tremblement de caméra, effets visuels, sons.

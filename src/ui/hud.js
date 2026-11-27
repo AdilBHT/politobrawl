@@ -74,11 +74,15 @@ export function createHud({ leftName, rightName }) {
       clearTimeout(bar.calloutTimeout);
       bar.calloutTimeout = setTimeout(() => bar.callout.classList.remove('show'), 900);
     },
-    showResult(title, onRematch) {
+    setNames(left, right) {
+      document.querySelector('#bar-left .name').textContent = left;
+      document.querySelector('#bar-right .name').textContent = right;
+    },
+    showResult(title, { onRematch, onChange }) {
       result.querySelector('h1').textContent = title;
       result.classList.add('show');
-      const button = result.querySelector('button');
-      button.onclick = () => onRematch();
+      result.querySelector('.rematch').onclick = onRematch;
+      result.querySelector('.change').onclick = onChange;
     },
     hideResult() {
       result.classList.remove('show');
