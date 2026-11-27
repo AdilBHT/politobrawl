@@ -15,7 +15,7 @@ const HURT_TOP = 1.6;
 export function getHitbox(f) {
   if (f.state !== 'attack') return null;
   const { move } = f.attack;
-  if (move.projectile) return null; // ce coup lance une onde, il ne frappe pas au contact
+  if (move.projectile || move.counter) return null; // ondes et contres ne frappent pas au contact
   const active = f.stateFrame > move.startup && f.stateFrame <= move.startup + move.active;
   if (!active) return null;
   const reach = move.hitAll ? 0 : move.reach;
@@ -60,8 +60,15 @@ function push(target, dirX, dirZ, force) {
 
 function stun(f, frames, dizzy = false) {
   setState(f, 'hitstun');
-  f.hitstunFrames = frames;
+  f.hitstunFrames = dizzy ? frames : Math.round(frames * f.char.passive.hitstunTaken);
   f.dizzy = dizzy;
+}
+
+// Le combattant est-il en posture de contre (et prêt à riposter) ?
+function isCountering(f) {
+  if (f.state !== 'attack' || !f.attack.move.counter) return false;
+  const m = f.attack.move;
+  return f.stateFrame > m.startup && f.stateFrame <= m.startup + m.active;
 }
 
 function gainSuper(f, amount) {
@@ -99,6 +106,26 @@ function checkHit(attacker, target) {
 // 'guardbreak' (garde cassée), 'armor' (encaissé sans broncher), 'ko'.
 function applyHit(target, info) {
   const { attacker, move, comboStep, block, blockFrame } = info;
+
+  // Contre : la cible était en posture de contre -> c'est elle qui riposte !
+  if (isCountering(target) && !info.projectile && !move.unblockable) {
+    const c = target.attack.move.counter;
+    setState(target, 'free');
+    target.invuln = 12;
+    const riposte = applyHit(attacker, {
+      attacker: target,
+      move: { ...c, height: 1.1, knockdown: true, isNormal: false, hitstun: 30 },
+      isSuper: false,
+      comboStep: 0,
+      lastOfRafale: false,
+      from: { x: target.pos.x, z: target.pos.z },
+      block: false,
+      blockFrame: 99,
+      projectile: false,
+    });
+    return { ...riposte, type: 'counter', counterBy: target };
+  }
+
   const finisher = move.isNormal && comboStep >= COMBO.maxSteps;
   const knockdown = finisher || move.knockdown || (move.finalKnockdown && info.lastOfRafale);
   const breaksGuard = finisher || move.breaksGuard;
@@ -113,6 +140,11 @@ function applyHit(target, info) {
   } else {
     dx = Math.sin(attacker.facing);
     dz = Math.cos(attacker.facing);
+  }
+  // Saisie : l'adversaire est projeté DERRIÈRE l'attaquant
+  if (move.throwBehind) {
+    dx = -dx;
+    dz = -dz;
   }
 
   // Infos pour les effets visuels et sonores : point d'impact, direction, coup lourd ?
@@ -155,7 +187,7 @@ function applyHit(target, info) {
     push(target, dx, dz, move.knockback * GUARD.blockPushback);
     target.guardFlash = 8;
     target.parryFlash = false;
-    gainSuper(target, METERS.superGainBlock);
+    gainSuper(target, METERS.superGainBlock * target.char.passive.blockSuperBonus);
     if (!info.isSuper) gainSuper(attacker, METERS.superGainBlock);
     return { ...fx, type: 'block', hitstop: Math.ceil(move.hitstop / 2), combo: 0 };
   }
@@ -163,10 +195,16 @@ function applyHit(target, info) {
   // --- Touché ! ---
   const damage = Math.max(
     1,
-    Math.round(move.damage * (finisher ? COMBO.finisherDamage : 1) * attacker.char.stats.power * target.char.stats.defense),
+    Math.round(
+      move.damage *
+        (finisher ? COMBO.finisherDamage * attacker.char.passive.comboBonus : 1) *
+        attacker.char.stats.power *
+        target.char.stats.defense,
+    ),
   );
   target.health = Math.max(0, target.health - damage);
   target.hitFlash = 8;
+  target.sinceHit = 0;
   gainSuper(target, damage * METERS.superGainTaken);
   if (!info.isSuper) gainSuper(attacker, damage * METERS.superGainDealt * attacker.char.passive.superRate);
 
@@ -175,7 +213,7 @@ function applyHit(target, info) {
     target.state === 'attack' && target.attack.move.armor && target.stateFrame <= target.attack.move.startup + target.attack.move.active;
   if (armored && target.health > 0) return { ...fx, type: 'armor', hitstop: 5, combo: 0 };
 
-  target.facing = towardAttacker; // la cible se tourne vers celui qui l'a frappée
+  target.facing = move.throwBehind ? Math.atan2(dx, dz) + Math.PI : towardAttacker; // se tourne vers l'attaquant
   const ko = target.health <= 0;
   if (ko || knockdown || !target.onGround) {
     // Mise au sol : projeté en arrière (et en l'air).
@@ -212,26 +250,41 @@ export function resolveAttack(attacker, target) {
 
 // --- Ondes (projectiles) ---------------------------------------------------
 
-// Crée l'onde lancée par un combattant.
-export function spawnProjectile(owner, spec) {
-  const dirX = Math.sin(owner.facing);
-  const dirZ = Math.cos(owner.facing);
-  const x = owner.pos.x + dirX * 0.8;
-  const z = owner.pos.z + dirZ * 0.8;
-  return {
-    owner,
-    spec,
-    x,
-    z,
-    y: owner.pos.y + spec.height,
-    prevX: x,
-    prevZ: z,
-    vx: dirX * spec.speed,
-    vz: dirZ * spec.speed,
-    life: spec.life,
-    age: 0,
-    dead: false,
-  };
+// Crée l'onde (ou les ondes, en éventail) lancée par un combattant.
+// existing : les ondes déjà en jeu (pour limiter le nombre de pièges posés).
+export function spawnProjectile(owner, spec, existing = []) {
+  // Pièges : on retire le plus ancien si on en a déjà posé le maximum.
+  if (spec.maxActive) {
+    const mine = existing.filter((p) => p.owner === owner && p.spec === spec);
+    mine.slice(0, Math.max(0, mine.length - spec.maxActive + 1)).forEach((p) => (p.dead = true));
+  }
+  const count = spec.count ?? 1;
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    const angle = owner.facing + (count > 1 ? (i - (count - 1) / 2) * spec.spread : 0);
+    const dirX = Math.sin(angle);
+    const dirZ = Math.cos(angle);
+    const offset = spec.offset ?? 0.8;
+    const x = owner.pos.x + dirX * offset;
+    const z = owner.pos.z + dirZ * offset;
+    list.push({
+      owner,
+      spec,
+      x,
+      z,
+      y: (spec.speed === 0 ? 0 : owner.pos.y) + spec.height,
+      prevX: x,
+      prevZ: z,
+      vx: dirX * spec.speed,
+      vz: dirZ * spec.speed,
+      dirX,
+      dirZ,
+      life: spec.life,
+      age: 0,
+      dead: false,
+    });
+  }
+  return list;
 }
 
 // Fait avancer les ondes et vérifie si elles touchent. Renvoie les événements.
@@ -243,12 +296,19 @@ export function updateProjectiles(projectiles, fighters, dt) {
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     p.age++;
-    if (--p.life <= 0 || Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1) {
+    // Boomerang : fait demi-tour à mi-parcours
+    if (p.spec.boomerang && p.age === Math.floor(p.spec.life / 2)) {
+      p.vx = -p.vx;
+      p.vz = -p.vz;
+    }
+    if (p.dead || --p.life <= 0 || Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1) {
       p.dead = true;
       continue;
     }
+    if (p.spec.armDelay && p.age < p.spec.armDelay) continue; // piège pas encore actif
     for (const target of fighters) {
       if (target === p.owner || !canBeHit(target)) continue;
+      if (p.spec.groundOnly && !target.onGround) continue; // on l'évite en sautant
       if (!touches({ x: p.x, y: p.y, z: p.z, radius: p.spec.radius }, target)) continue;
       const event = applyHit(target, {
         attacker: p.owner,
@@ -256,7 +316,7 @@ export function updateProjectiles(projectiles, fighters, dt) {
         isSuper: !!p.spec.big,
         comboStep: 0,
         lastOfRafale: false,
-        from: { x: p.x - p.vx, z: p.z - p.vz },
+        from: { x: p.x - (p.vx || p.dirX), z: p.z - (p.vz || p.dirZ) },
         block: target.state === 'block',
         blockFrame: target.stateFrame,
         projectile: true,

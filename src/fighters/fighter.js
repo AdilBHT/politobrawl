@@ -69,6 +69,8 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     pendingProjectile: null, // onde à lancer (le jeu la crée)
     superStarted: false, // vient de lancer son super (le jeu affiche l'effet)
     shake: 0, // frames de tremblement après un coup reçu (affichage)
+    sinceHit: 999, // frames depuis le dernier coup reçu (régénération)
+    teleported: null, // { from, to } : vient de se téléporter (effet visuel)
     state: 'free',
     stateFrame: 0, // nombre de frames passées dans l'état actuel
     attack: null, // { name, move, hasHit, comboStep }
@@ -206,6 +208,18 @@ export function updateFighter(f, input, dt, opponent = null) {
       }
       // Coup qui lance une onde (le jeu la crée à partir de pendingProjectile)
       if (move.projectile && f.stateFrame === move.startup) f.pendingProjectile = move.projectile;
+      // Téléportation dans le dos de l'adversaire
+      if (move.teleport && f.stateFrame === move.teleport.frame && opponent) {
+        const from = { x: f.pos.x, z: f.pos.z };
+        f.pos.x = opponent.pos.x - Math.sin(opponent.facing) * move.teleport.distance;
+        f.pos.z = opponent.pos.z - Math.cos(opponent.facing) * move.teleport.distance;
+        clampToArena(f);
+        faceTowards(f, opponent);
+        f.prevPos.x = f.pos.x; // pas d'interpolation : on « disparaît » d'un coup
+        f.prevPos.z = f.pos.z;
+        f.prevFacing = f.facing;
+        f.teleported = { from, to: { x: f.pos.x, z: f.pos.z } };
+      }
       // On peut enchaîner dès la fin de la phase d'impact, si le coup a touché.
       // Après un coup de base, on peut aussi enchaîner sur le spécial ou le super.
       const canChain = move.isNormal && hasHit && f.stateFrame >= move.startup + move.active;
@@ -226,6 +240,12 @@ export function updateFighter(f, input, dt, opponent = null) {
       const isNormal = f.bufferedAttack === 'punch' || f.bufferedAttack === 'kick';
       startAttack(f, f.bufferedAttack, opponent, isNormal ? 1 : 0);
     }
+  }
+
+  // --- Régénération (passif) : après 2 s sans être touché ---
+  f.sinceHit++;
+  if (f.char.passive.regen > 0 && f.sinceHit > 120 && f.health > 0 && f.health < MAX_HEALTH) {
+    f.health = Math.min(MAX_HEALTH, f.health + f.char.passive.regen * dt);
   }
 
   // --- Jauge du coup spécial : se recharge avec le temps ---

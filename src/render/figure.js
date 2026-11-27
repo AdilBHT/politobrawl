@@ -88,6 +88,76 @@ function buildHair(head, look, mat) {
       head.add(front);
       break;
     }
+    // Courts et nets, volume coiffé vers le haut (Attal)
+    case 'shortNeat': {
+      const cap = mesh(new THREE.SphereGeometry(R * 1.03, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.4), mat, { outline: 0.018 });
+      cap.rotation.x = -0.3;
+      cap.position.y = 0.02;
+      head.add(cap);
+      // Mèche avant relevée, bien visible
+      const quiff = mesh(new THREE.SphereGeometry(0.15, 12, 8), mat, { outline: 0.015 });
+      quiff.scale.set(1.7, 0.9, 1);
+      quiff.position.set(0.04, R * 1.0, R * 0.5);
+      quiff.rotation.set(-0.6, 0, -0.15);
+      head.add(quiff);
+      break;
+    }
+    // Gris, courts, coiffés sur le côté (Retailleau)
+    case 'greyShort': {
+      const cap = mesh(new THREE.SphereGeometry(R * 1.03, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.38), mat, { outline: 0.018 });
+      cap.rotation.x = -0.2;
+      cap.position.y = 0.02;
+      head.add(cap);
+      const side = mesh(new THREE.SphereGeometry(0.12, 10, 8), mat, { outline: 0.012 });
+      side.scale.set(1.6, 0.45, 1);
+      side.position.set(-0.1, R * 0.9, R * 0.4);
+      side.rotation.z = 0.25;
+      head.add(side);
+      break;
+    }
+    // En bataille, mèches dans tous les sens (Glucksmann)
+    case 'tousled': {
+      const cap = mesh(new THREE.SphereGeometry(R * 1.04, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), mat, { outline: 0.018 });
+      cap.rotation.x = -0.25;
+      cap.position.y = 0.02;
+      head.add(cap);
+      // Mèches placées « au hasard » (mais toujours aux mêmes endroits)
+      [
+        [-0.16, 0.92, 0.28, 0.5],
+        [0.14, 0.95, 0.22, -0.5],
+        [0.0, 1.02, 0.05, 0.1],
+        [-0.22, 0.84, -0.12, 0.8],
+        [0.23, 0.82, -0.1, -0.8],
+        [0.06, 0.9, 0.4, 0.3],
+        [-0.06, 0.96, -0.22, -0.3],
+        [0.15, 0.9, -0.25, 0.6],
+      ].forEach(([x, y, z, rot]) => {
+        const lock = mesh(new THREE.SphereGeometry(0.07, 8, 6), mat, { outline: 0.008 });
+        lock.scale.set(1.6, 0.45, 0.9);
+        lock.position.set(x, R * y - 0.02, z);
+        lock.rotation.set(rot * 0.4, rot, rot * 0.5);
+        head.add(lock);
+      });
+      break;
+    }
+    // Châtains mi-longs, raie sur le côté (Tondelier)
+    case 'brownLong': {
+      const back = mesh(new THREE.SphereGeometry(R * 1.1, 24, 16, Math.PI * 0.8, Math.PI * 1.4, 0, Math.PI * 0.7), mat, { outline: 0.02 });
+      back.position.set(0, 0.02, -0.04);
+      head.add(back);
+      for (const side of [-1, 1]) {
+        const lock = mesh(new THREE.CapsuleGeometry(0.11, 0.36, 4, 10), mat, { outline: 0.015 });
+        lock.position.set(side * R * 0.88, -0.2, -0.02);
+        lock.rotation.z = side * 0.1;
+        head.add(lock);
+      }
+      const fringe = mesh(new THREE.SphereGeometry(0.2, 14, 8), mat, { outline: 0.015 });
+      fringe.scale.set(1.5, 0.4, 0.8);
+      fringe.position.set(0.08, R * 0.8, R * 0.58);
+      fringe.rotation.z = -0.35;
+      head.add(fringe);
+      break;
+    }
     default:
       break;
   }
@@ -427,6 +497,74 @@ export function poseFigure(fig, f, ctx) {
         R.hand.scale.setScalar(windup ? 1 + e : 2);
         torso.rotation.y = windup ? 0.4 * e : -0.4;
         mood = 'shout';
+        break;
+      }
+      case 'counter':
+        // Posture de contre : garde basse, prêt à riposter
+        for (const a of arms) {
+          a.shoulder.rotation.set(-1.1, 0, a.side * -0.45);
+          a.elbow.rotation.x = -1.3;
+        }
+        for (const l of legs) {
+          l.hip.rotation.x = -0.3;
+          l.knee.rotation.x = 0.6;
+        }
+        mood = 'focus';
+        break;
+      case 'teleport': {
+        const before = f.stateFrame < ctx.move.teleport.frame;
+        if (before) {
+          for (const a of arms) a.shoulder.rotation.set(-0.3, 0, a.side * -0.3);
+          mood = 'focus';
+        } else {
+          R.shoulder.rotation.set(-1.6, 0, 0.05);
+          R.elbow.rotation.x = -0.05;
+          torso.rotation.y = -0.35;
+          mood = 'shout';
+        }
+        break;
+      }
+      case 'hammer': {
+        const windup = f.stateFrame <= ctx.move.startup;
+        for (const a of arms) {
+          a.shoulder.rotation.set(windup ? lerp(-0.9, -3.0, e) : -1.1, 0, a.side * -0.25);
+          a.elbow.rotation.x = windup ? -0.5 : -0.1;
+        }
+        mood = windup ? 'angry' : 'shout';
+        break;
+      }
+      case 'grab':
+        for (const a of arms) {
+          a.shoulder.rotation.set(-1.5 * Math.max(e, 0.4), 0, a.side * -0.12);
+          a.elbow.rotation.x = -0.25;
+        }
+        mood = 'angry';
+        break;
+      case 'throwStar': {
+        const windup = f.stateFrame <= ctx.move.startup;
+        R.shoulder.rotation.set(-1.4, 0, windup ? 1.2 * e : -0.3);
+        R.elbow.rotation.x = windup ? -1.2 : -0.1;
+        torso.rotation.y = windup ? 0.5 * e : -0.4;
+        mood = windup ? 'focus' : 'smug';
+        break;
+      }
+      case 'plant':
+        R.shoulder.rotation.set(-0.7, 0, 0.1);
+        R.elbow.rotation.x = -0.2;
+        neck.rotation.x = 0.35;
+        for (const l of legs) {
+          l.hip.rotation.x = -0.5;
+          l.knee.rotation.x = 1.0;
+        }
+        mood = 'smug';
+        break;
+      case 'wave': {
+        const windup = f.stateFrame <= ctx.move.startup;
+        for (const a of arms) {
+          a.shoulder.rotation.set(windup ? 0.6 * e : -1.0, 0, a.side * (windup ? 0.2 : 0.55));
+          a.elbow.rotation.x = -0.2;
+        }
+        mood = windup ? 'angry' : 'shout';
         break;
       }
       default:

@@ -178,6 +178,9 @@ export function createFighterView(scene) {
       if (anim === 'kick') lean = -ext * 0.25;
       if (anim === 'charge' || anim === 'rush') lean = ext * 0.4;
       if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.2 * ext : 0.25 * ext;
+      if (anim === 'hammer') lean = f.stateFrame <= move.startup ? -0.15 * ext : 0.4 * ext;
+      if (anim === 'grab' || anim === 'wave') lean = 0.25 * ext;
+      if (anim === 'plant') lean = 0.3 * ext;
       if (f.state === 'hitstun' && !f.dizzy) lean = -0.3 * (1 - f.stateFrame / f.hitstunFrames);
 
       // Toupie : le corps tourne sur lui-même pendant l'impact.

@@ -19,6 +19,7 @@ export const DIFFICULTIES = {
     parry: 0.03, // chance de tenter une parade quand on l'attaque
     punish: 0.2, // chance de punir une erreur (coup raté, étourdi)
     sloppy: 0.25, // chance d'attaquer dans le vide (trop loin)
+    dodge: 0.1, // chance de sauter par-dessus une attaque au ras du sol
     useSpecial: 0.15, // chance d'utiliser son coup spécial quand il est prêt et à bonne distance
     useSuper: 0.25, // pareil pour le super
   },
@@ -32,6 +33,7 @@ export const DIFFICULTIES = {
     parry: 0.12,
     punish: 0.55,
     sloppy: 0.1,
+    dodge: 0.4,
     useSpecial: 0.35,
     useSuper: 0.6,
   },
@@ -45,6 +47,7 @@ export const DIFFICULTIES = {
     parry: 0.35,
     punish: 0.9,
     sloppy: 0,
+    dodge: 0.7,
     useSpecial: 0.55,
     useSuper: 0.9,
   },
@@ -80,6 +83,8 @@ export function createBot(level = 'medium') {
   let lastSeenAttack = null; // pour ne réagir qu'une fois à chaque coup adverse
   let strafeSide = 1;
   let pressNext = null; // 'special' ou 'super' à lancer dès que possible
+  let lastDodged = null; // dernière attaque au sol déjà « vue » (on ne tente qu'une fois)
+  let jumpHold = 0;
 
   function chooseCombo(punishing) {
     const length = punishing ? Math.max(2, P.comboLength[1]) : randInt(...P.comboLength);
@@ -157,7 +162,7 @@ export function createBot(level = 'medium') {
   return {
     level,
     label: P.label,
-    think(self, opp) {
+    think(self, opp, projectiles = []) {
       const input = { ...EMPTY };
       const dx = opp.pos.x - self.pos.x;
       const dz = opp.pos.z - self.pos.z;
@@ -177,6 +182,34 @@ export function createBot(level = 'medium') {
           plan = { type: 'guard', frames: randInt(15, 30) };
         }
         return input;
+      }
+
+      // --- Réflexe : sauter par-dessus une attaque au ras du sol ---
+      // (onde de choc au sol, vague, piège... on ne peut les éviter qu'en sautant)
+      if (self.state === 'free' && self.onGround) {
+        const groundThreat =
+          (opp.state === 'attack' && opp.attack.move.groundOnly && opp.attack !== lastDodged &&
+            opp.stateFrame >= opp.attack.move.startup - 6 && dist < opp.attack.move.radius + 1.5) ||
+          projectiles.some(
+            (p) => p.owner === opp && p.spec.groundOnly && p.spec.speed > 0 && p !== lastDodged &&
+              Math.hypot(p.x - self.pos.x, p.z - self.pos.z) < p.spec.radius + 2.2,
+          );
+        if (groundThreat) {
+          const threat = opp.state === 'attack' && opp.attack.move.groundOnly ? opp.attack : projectiles.find((p) => p.owner === opp && p.spec.groundOnly);
+          if (threat !== lastDodged) {
+            lastDodged = threat;
+            if (chance(P.dodge)) {
+              input.jumpPressed = true;
+              input.jumpHeld = true;
+              jumpHold = 20;
+              return input;
+            }
+          }
+        }
+      }
+      if (jumpHold > 0) {
+        jumpHold--;
+        input.jumpHeld = true; // garde la touche appuyée pour un grand saut
       }
 
       // --- Réflexe : tentative de parade quand un coup adverse arrive ---

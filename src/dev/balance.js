@@ -49,8 +49,8 @@ export function playMatch(charA, charB, levelA, levelB = levelA) {
   let hitstop = 0;
   for (let i = 0; i < 60 * 60 * 6 && winner === null; i++) {
     const fighting = match.fighting;
-    const ia = fighting ? botA.think(a, b) : NONE;
-    const ib = fighting ? botB.think(b, a) : NONE;
+    const ia = fighting ? botA.think(a, b, projectiles) : NONE;
+    const ib = fighting ? botB.think(b, a, projectiles) : NONE;
     const frozen = hitstop > 0;
     F.bufferInput(a, ia, 1 / 60, frozen);
     F.bufferInput(b, ib, 1 / 60, frozen);
@@ -63,7 +63,7 @@ export function playMatch(charA, charB, levelA, levelB = levelA) {
     C.separateFighters(a, b);
     for (const f of [a, b]) {
       if (f.pendingProjectile) {
-        projectiles.push(C.spawnProjectile(f, f.pendingProjectile));
+        projectiles.push(...C.spawnProjectile(f, f.pendingProjectile, projectiles));
         f.pendingProjectile = null;
       }
       f.superStarted = false;

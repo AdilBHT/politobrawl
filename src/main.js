@@ -205,6 +205,23 @@ function announce(event, attackerSide) {
   const playerInvolved = attackerSide === 0 || defenderSide === 0;
   const { point, dir } = event;
 
+  // Contre : c'est le défenseur qui a riposté
+  if (event.type === 'counter') {
+    hud.callout(defenderSide, 'CONTRE !');
+    effects.play('parry', point, dir);
+    effects.play('heavy', point, dir);
+    sound.play('parry');
+    sound.play('heavy');
+    view.shake(0.4);
+    flashScreen();
+    if (playerInvolved) vibrate(50);
+    if (fighters[attackerSide].health <= 0) {
+      game.slowmo = 60;
+      game.koTarget = fighters[attackerSide];
+    }
+    return;
+  }
+
   if (event.type === 'parry') hud.callout(defenderSide, 'PARADE !');
   else if (event.type === 'guardbreak') hud.callout(attackerSide, 'GARDE CASSÉE !');
   else if (event.combo >= 2) hud.callout(attackerSide, `${event.combo} COUPS${event.combo >= 3 ? ' !' : ''}`);
@@ -278,6 +295,14 @@ function watchMovement(f, side) {
     }
   }
 
+  // Téléportation : nuage de poussière au départ et à l'arrivée
+  if (f.teleported) {
+    effects.play('slam', f.teleported.from.x, f.teleported.from.z, 0.7);
+    effects.play('superAura', f.teleported.to.x, f.teleported.to.z);
+    sound.play('whooshHeavy');
+    f.teleported = null;
+  }
+
   // Saut
   if (w.onGround && !f.onGround && f.vel.y > 5 && f.state === 'free') sound.play('jump');
   // Atterrissage
@@ -305,7 +330,7 @@ function update(dt) {
   const fighting = match.fighting && !menus.open;
   const playerInput = fighting ? p1Raw : NO_INPUT;
   let rivalInput = NO_INPUT;
-  if (fighting) rivalInput = game.mode === 'versus' ? p2Raw : opponentBrain.think(rival, player);
+  if (fighting) rivalInput = game.mode === 'versus' ? p2Raw : opponentBrain.think(rival, player, projectiles);
 
   // Micro-pause à l'impact / arrêt sur image d'un super : tout est figé.
   // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
@@ -337,7 +362,7 @@ function update(dt) {
   fighters.forEach((f, side) => {
     // Ondes lancées ce tour-ci
     if (f.pendingProjectile) {
-      projectiles.push(spawnProjectile(f, f.pendingProjectile));
+      projectiles.push(...spawnProjectile(f, f.pendingProjectile, projectiles));
       f.pendingProjectile = null;
     }
     // Lancement d'un super : arrêt sur image + nom du super à l'écran
