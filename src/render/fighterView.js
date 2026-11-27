@@ -116,6 +116,14 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
   aura.visible = false;
   root.add(aura);
 
+  // Anneau de couleur sous les pieds (mode 2 joueurs : bleu = J1, rouge = J2)
+  const markerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false });
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.75, 32), markerMat);
+  marker.rotation.x = -Math.PI / 2;
+  marker.position.y = 0.02;
+  marker.visible = false;
+  scene.add(marker);
+
   // Zone de frappe (visible seulement en mode debug, touche H).
   const hitboxMesh = new THREE.Mesh(
     new THREE.SphereGeometry(1, 16, 12),
@@ -129,6 +137,11 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
   return {
     setColor(hex) {
       bodyMat.color.set(hex);
+    },
+    // Couleur de l'anneau sous les pieds, ou null pour le cacher.
+    setMarker(hex) {
+      marker.visible = hex !== null;
+      if (hex !== null) markerMat.color.set(hex);
     },
     // alpha : position entre le pas précédent et l'actuel (0 à 1)
     update(f, alpha, hitbox = null) {
@@ -250,6 +263,8 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
 
       blob.position.x = x;
       blob.position.z = z;
+      marker.position.x = x;
+      marker.position.z = z;
       const s = Math.max(0.4, 1 - y * 0.12);
       blob.scale.set(s, s, s);
 

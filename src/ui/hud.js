@@ -90,9 +90,22 @@ export function createHud() {
       clearTimeout(bar.calloutTimeout);
       bar.calloutTimeout = setTimeout(() => bar.callout.classList.remove('show'), 900);
     },
-    setNames(left, right) {
-      document.querySelector('#bar-left .name').textContent = left;
-      document.querySelector('#bar-right .name').textContent = right;
+    // Noms au-dessus des barres. tags : ['J1', 'J2'] en mode 2 joueurs.
+    setNames(left, right, tags = null) {
+      [
+        ['#bar-left .name', left, tags?.[0], 'before'],
+        ['#bar-right .name', right, tags?.[1], 'after'],
+      ].forEach(([sel, text, tag, where]) => {
+        const el = document.querySelector(sel);
+        el.textContent = text;
+        if (tag) {
+          const span = document.createElement('span');
+          span.className = 'tag';
+          span.textContent = tag;
+          if (where === 'before') el.prepend(span);
+          else el.append(span);
+        }
+      });
     },
     // Efface les messages en cours (en quittant un match).
     clearMessages() {

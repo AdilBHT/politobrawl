@@ -1,23 +1,55 @@
-// Lecture du clavier -> « actions » du jeu (bouger, sauter...).
-// On utilise e.code (position physique de la touche) : la touche « Z » d'un
+// Lecture du clavier -> « actions » du jeu (bouger, sauter, coups...).
+//
+// On utilise e.code (position PHYSIQUE de la touche) : la touche « Z » d'un
 // clavier AZERTY a le même code que la touche « W » d'un QWERTY. Donc ZQSD
 // (AZERTY) et WASD (QWERTY) marchent tous les deux automatiquement.
+//
+// Trois dispositions :
+//   - solo : toutes les touches pour un seul joueur
+//   - p1 / p2 : le clavier partagé en deux pour jouer à deux
 
-const BINDINGS = {
-  up: ['KeyW', 'ArrowUp'],
-  down: ['KeyS', 'ArrowDown'],
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  jump: ['Space'],
-  punch: ['KeyJ'],
-  kick: ['KeyK'],
-  special: ['KeyL'],
-  super: ['KeyI'],
-  guard: ['ShiftLeft', 'ShiftRight', 'KeyU'],
-  confirm: ['Enter'],
+export const LAYOUTS = {
+  solo: {
+    up: ['KeyW', 'ArrowUp'],
+    down: ['KeyS', 'ArrowDown'],
+    left: ['KeyA', 'ArrowLeft'],
+    right: ['KeyD', 'ArrowRight'],
+    jump: ['Space'],
+    punch: ['KeyJ'],
+    kick: ['KeyK'],
+    special: ['KeyL'],
+    super: ['KeyI'],
+    guard: ['ShiftLeft', 'ShiftRight', 'KeyU'],
+  },
+  // Joueur 1 : côté gauche du clavier
+  p1: {
+    up: ['KeyW'],
+    down: ['KeyS'],
+    left: ['KeyA'],
+    right: ['KeyD'],
+    jump: ['Space'],
+    punch: ['KeyF'],
+    kick: ['KeyG'],
+    special: ['KeyH'],
+    super: ['KeyT'],
+    guard: ['KeyR', 'ShiftLeft'],
+  },
+  // Joueur 2 : flèches + touches de droite (ou pavé numérique)
+  p2: {
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
+    jump: ['Enter', 'NumpadEnter', 'Numpad0'],
+    punch: ['KeyK', 'Numpad1'],
+    kick: ['KeyL', 'Numpad2'],
+    special: ['Semicolon', 'Numpad3'], // Semicolon = touche « M » d'un clavier AZERTY
+    super: ['KeyO', 'Numpad5'],
+    guard: ['KeyP', 'NumpadAdd', 'ShiftRight'],
+  },
 };
 
-const BLOCKED_DEFAULTS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const BLOCKED_DEFAULTS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'NumpadEnter']);
 
 export function createKeyboard() {
   const held = new Set();
@@ -34,26 +66,29 @@ export function createKeyboard() {
   // Si la fenêtre perd le focus, on relâche tout (sinon le perso continue de courir).
   window.addEventListener('blur', () => held.clear());
 
-  const isHeld = (action) => BINDINGS[action].some((c) => held.has(c));
-  const wasPressed = (action) => BINDINGS[action].some((c) => pressed.has(c));
+  // Transforme les touches en actions selon une disposition.
+  function toInput(layout, pressedNow) {
+    const isHeld = (a) => layout[a].some((c) => held.has(c));
+    const wasPressed = (a) => layout[a].some((c) => pressedNow.has(c));
+    return {
+      moveX: (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0),
+      moveZ: (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0),
+      jumpHeld: isHeld('jump'),
+      jumpPressed: wasPressed('jump'),
+      punchPressed: wasPressed('punch'),
+      kickPressed: wasPressed('kick'),
+      specialPressed: wasPressed('special'),
+      superPressed: wasPressed('super'),
+      guardHeld: isHeld('guard'),
+    };
+  }
 
   return {
-    // Appelé une fois par pas de jeu. Renvoie l'état des commandes.
-    read() {
-      const input = {
-        moveX: (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0),
-        moveZ: (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0),
-        jumpHeld: isHeld('jump'),
-        jumpPressed: wasPressed('jump'),
-        punchPressed: wasPressed('punch'),
-        kickPressed: wasPressed('kick'),
-        specialPressed: wasPressed('special'),
-        superPressed: wasPressed('super'),
-        guardHeld: isHeld('guard'),
-        confirmPressed: wasPressed('confirm'),
-      };
+    // Appelé une fois par pas de jeu. Renvoie les commandes pour chaque disposition demandée.
+    read(layoutNames) {
+      const pressedNow = new Set(pressed);
       pressed.clear();
-      return input;
+      return layoutNames.map((name) => toInput(LAYOUTS[name], pressedNow));
     },
   };
 }

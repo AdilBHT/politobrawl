@@ -15,7 +15,17 @@ const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD']);
 
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
-export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena, onPreviewCharacter, canPause, sound }) {
+export function createMenus({
+  onStart,
+  onPause,
+  onResume,
+  onQuit,
+  onPreviewArena,
+  onPreviewCharacter,
+  canPause,
+  sound,
+  gamepadNames,
+}) {
   const screens = {};
   document.querySelectorAll('.screen').forEach((el) => {
     screens[el.id.replace('screen-', '')] = el;
@@ -24,7 +34,8 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
   let current = null; // écran affiché (null = aucun, on joue)
   let history = []; // pour le bouton « Retour »
   let inMatch = false;
-  const choice = { mode: 'cpu', level: 'medium', p1: 'random', arena: 'random' };
+  const choice = { mode: 'cpu', level: 'medium', p1: 'random', p2: 'random', arena: 'random' };
+  let selecting = 'p1'; // en mode 2 joueurs : quel joueur choisit son combattant
   let lastMatch = null; // réglages du dernier match lancé (pour la revanche)
 
   // --- Affichage des écrans ---
@@ -39,13 +50,21 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
       const first = screens[name].querySelector('button.selected:not([disabled])') ||
         screens[name].querySelector('button:not([disabled])');
       first?.focus({ preventScroll: true });
-      if (name === 'select') showCharacterInfo(first?.dataset.id ?? CHARACTERS[0].id);
+      if (name === 'select') {
+        showCharacterInfo(first?.dataset.id ?? CHARACTERS[0].id);
+        document.getElementById('select-title').textContent =
+          choice.mode !== 'versus' ? 'Choisis ton combattant' : selecting === 'p1' ? 'Joueur 1 : choisis ton combattant' : 'Joueur 2 : choisis ton combattant';
+        document.getElementById('select-title').className = choice.mode === 'versus' ? `for-${selecting}` : '';
+      }
+      if (name === 'versus') refreshPads();
     }
   }
 
   function back() {
     if (current === 'pause') return resume();
     if (history.length === 0) return;
+    // Retour depuis le choix du joueur 2 : on revient au choix du joueur 1.
+    if (current === 'select' && choice.mode === 'versus' && selecting === 'p2') selecting = 'p1';
     sound.play('uiBack');
     show(history.pop(), { remember: false });
   }
@@ -76,7 +95,9 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
   // Transforme les choix (« au hasard » compris) en réglages précis.
   function resolveChoice() {
     const p1 = choice.p1 === 'random' ? randomCharacter().id : choice.p1;
-    const p2 = randomCharacter([p1]).id;
+    let p2;
+    if (choice.mode === 'versus') p2 = choice.p2 === 'random' ? randomCharacter().id : choice.p2;
+    else p2 = randomCharacter([p1]).id;
     const arena = choice.arena === 'random' ? randomArena().id : choice.arena;
     return { mode: choice.mode, level: choice.level, p1, p2, arena };
   }
@@ -173,9 +194,26 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
   makeCard(arenaCards, { id: 'random', title: 'Au hasard', subtitle: 'Surprise !', color: 'conic-gradient(#b3262e, #29d3ff, #2f8f4e, #b3262e)', onPick: pickArena });
 
   function pickCharacter(id) {
-    choice.p1 = id;
+    if (choice.mode === 'versus' && selecting === 'p1') {
+      choice.p1 = id;
+      selecting = 'p2';
+      show('select'); // au tour du joueur 2
+      return;
+    }
+    if (choice.mode === 'versus') choice.p2 = id;
+    else choice.p1 = id;
     show('arena');
   }
+
+  // Liste des manettes branchées (écran 2 joueurs)
+  function refreshPads() {
+    const names = gamepadNames();
+    document.getElementById('pad-list').textContent = names.length
+      ? names.map((n, i) => `Manette ${i + 1} : ${n}`).join(' · ')
+      : 'Aucune manette détectée (appuie sur un bouton de la manette).';
+  }
+  window.addEventListener('gamepadconnected', () => current === 'versus' && refreshPads());
+  window.addEventListener('gamepaddisconnected', () => current === 'versus' && refreshPads());
 
   function pickArena(id) {
     choice.arena = id;
@@ -190,6 +228,15 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
     },
     training: () => {
       choice.mode = 'training';
+      selecting = 'p1';
+      show('select');
+    },
+    versus: () => {
+      choice.mode = 'versus';
+      show('versus');
+    },
+    'versus-go': () => {
+      selecting = 'p1';
       show('select');
     },
     howto: () => show('howto'),
@@ -203,6 +250,7 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
     },
     'change-character': () => {
       inMatch = false;
+      selecting = 'p1';
       history = ['title'];
       onQuit();
       show('select', { remember: false });
@@ -222,6 +270,7 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
   document.querySelectorAll('.screen button[data-level]').forEach((b) => {
     b.addEventListener('click', () => {
       choice.level = b.dataset.level;
+      selecting = 'p1';
       show('select');
     });
   });

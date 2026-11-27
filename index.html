@@ -38,8 +38,11 @@
         </div>
       </div>
       <div id="message"></div>
-      <div class="help">
+      <div class="help help-solo">
         ZQSD : bouger · Espace : sauter · J : poing · K : pied · L : spécial · I : super · Shift : garde · Échap : pause
+      </div>
+      <div class="help help-versus">
+        J1 : ZQSD · Espace · F G H T · R garde &nbsp;|&nbsp; J2 : flèches · Entrée · K L M O · P garde &nbsp;|&nbsp; Échap : pause
       </div>
     </div>
 
@@ -53,13 +56,13 @@
         <div class="choices column">
           <button type="button" data-action="vs-cpu">Contre l'ordi</button>
           <button type="button" data-action="training" class="secondary">Entraînement</button>
-          <button type="button" disabled class="secondary">2 joueurs <small>bientôt</small></button>
+          <button type="button" data-action="versus">2 joueurs</button>
           <button type="button" disabled class="secondary">En ligne <small>bientôt</small></button>
           <button type="button" data-action="howto" class="secondary">Comment jouer</button>
           <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
         </div>
         <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
-        <p class="version">v0.4</p>
+        <p class="version">v0.5</p>
       </div>
     </section>
 
@@ -76,10 +79,50 @@
       </div>
     </section>
 
+    <!-- 2 joueurs : explication des commandes -->
+    <section id="screen-versus" class="overlay screen">
+      <div class="panel wide">
+        <h2>2 joueurs sur le même écran</h2>
+        <div class="howto versus-controls">
+          <div>
+            <h3>Joueur 1 <span class="p-tag p1">J1</span></h3>
+            <table>
+              <tr><th>Bouger</th><td>Z Q S D</td></tr>
+              <tr><th>Sauter</th><td>Espace</td></tr>
+              <tr><th>Poing / Pied</th><td>F / G</td></tr>
+              <tr><th>Spécial / Super</th><td>H / T</td></tr>
+              <tr><th>Garde</th><td>R (maintenir)</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3>Joueur 2 <span class="p-tag p2">J2</span></h3>
+            <table>
+              <tr><th>Bouger</th><td>Flèches</td></tr>
+              <tr><th>Sauter</th><td>Entrée (ou pavé 0)</td></tr>
+              <tr><th>Poing / Pied</th><td>K / L (ou pavé 1 / 2)</td></tr>
+              <tr><th>Spécial / Super</th><td>M / O (ou pavé 3 / 5)</td></tr>
+              <tr><th>Garde</th><td>P (ou pavé +)</td></tr>
+            </table>
+          </div>
+          <div>
+            <h3>Manettes</h3>
+            <p class="small">Bouger : stick ou croix · A : saut · X : poing · Y : pied · B : spécial · RB : super · LB / gâchettes : garde · Start : pause</p>
+            <p class="small">1 manette → joueur 2 (le joueur 1 garde le clavier).<br />2 manettes → une par joueur.</p>
+            <p class="small touch-only">Sur téléphone : le joueur 1 joue au doigt, le joueur 2 a besoin d'une manette Bluetooth.</p>
+            <p class="pads" id="pad-list">Aucune manette détectée (appuie sur un bouton de la manette).</p>
+          </div>
+        </div>
+        <div class="choices row">
+          <button type="button" data-action="versus-go">C'est parti !</button>
+        </div>
+        <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
     <!-- Choix du personnage (cartes générées par le code) -->
     <section id="screen-select" class="overlay screen">
       <div class="panel wide">
-        <h2>Choisis ton combattant</h2>
+        <h2 id="select-title">Choisis ton combattant</h2>
         <div class="cards" id="character-cards"></div>
         <div class="char-info" id="character-info"></div>
         <button type="button" class="back">Retour</button>
@@ -110,7 +153,8 @@
               <tr><th>Garde</th><td>Shift (maintenir) · Garde</td></tr>
               <tr><th>Spécial</th><td>L · Spécial (jauge violette pleine)</td></tr>
               <tr><th>Super</th><td>I · Super (jauge dorée pleine)</td></tr>
-              <tr><th>Pause</th><td>Échap · bouton II</td></tr>
+              <tr><th>Pause</th><td>Échap · bouton II · Start</td></tr>
+              <tr><th>Manette</th><td>stick, A saut, X poing, Y pied, B spécial, RB super, LB garde</td></tr>
             </table>
           </div>
           <div>

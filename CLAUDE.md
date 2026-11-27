@@ -65,7 +65,11 @@ Plus tard : objets cassables, objets à ramasser comme armes, zones dangereuses 
 - **Clavier** : ZQSD ou flèches = bouger · Espace = sauter · J = poing · K = pied · L = spécial · I = super · Shift = garde · Échap = pause.
   (ZQSD car clavier AZERTY ; on acceptera aussi WASD.)
 - **Mobile (paysage)** : joystick virtuel à gauche ; boutons Poing, Pied, Saut, Spécial, Super, Garde à droite.
-- **Manette** : à ajouter plus tard (Gamepad API du navigateur).
+- **Manette** (Gamepad API) : stick ou croix = bouger · A = saut · X = poing · Y = pied · B = spécial · RB = super · LB / gâchettes = garde · Start = pause. Les menus se pilotent aussi à la manette.
+- **2 joueurs, clavier partagé** (dispositions dans `src/input/keyboard.js`, codes physiques, étiquettes AZERTY) :
+  - J1 : ZQSD · Espace saut · F poing · G pied · H spécial · T super · R garde
+  - J2 : flèches · Entrée saut · K poing · L pied · M spécial · O super · P garde (ou pavé numérique 0/1/2/3/5/+)
+  - 1 manette → J2 ; 2 manettes → une par joueur. Sur téléphone : J1 au doigt, J2 avec une manette.
 
 ## Règles satire (vrais noms)
 - Le jeu est une **parodie humoristique**. Afficher un avertissement clair : « Jeu satirique, personnages caricaturés, aucun lien avec les personnes réelles ».
@@ -141,7 +145,10 @@ Chaque étape donne quelque chose de jouable à tester.
    fabriqués par le code (Web Audio, aucun fichier audio), coupables dans le menu (mémorisé).
    Caméra : tremblement + zoom (super, K.O., recul si les persos sont loin) dans `scene.js`.
    Vibration du téléphone sur les coups. Pas encore de musique (à ajouter plus tard).
-9. **2 joueurs sur le même écran** (clavier partagé ou manettes).
+9. ✅ **2 joueurs sur le même écran** (clavier partagé ou manettes).
+   `src/input/input.js` répartit clavier / tactile / manettes entre J1 et J2 (`setMode('solo' | 'versus')`).
+   Même perso des deux côtés autorisé (J2 plus foncé, anneaux bleu / rouge sous les pieds).
+   Testé avec des manettes simulées (pas encore avec une vraie manette).
 10. **Style visuel définitif** : choix du style (low-poly, cartoon, etc.), vrais modèles 3D des persos et animations, arènes décorées.
 11. **Plus de contenu** : plus de persos, arènes avec objets cassables / armes / dangers, mode tournoi.
 12. **Multijoueur en ligne** : salon, lien d'invitation à partager, combat à distance.

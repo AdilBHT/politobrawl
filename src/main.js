@@ -1,5 +1,6 @@
 // Point de départ du jeu : on assemble les morceaux et on lance la boucle.
 
+import * as THREE from 'three';
 import { startLoop } from './game/loop.js';
 import { createInput } from './input/input.js';
 import {
@@ -84,6 +85,13 @@ const NO_INPUT = {
   confirmPressed: false,
 };
 
+// Version un peu plus claire ou plus foncée d'une couleur (même perso des deux côtés).
+function shiftColor(hex, amount) {
+  const c = new THREE.Color(hex);
+  c.offsetHSL(0, 0, amount);
+  return c.getHex();
+}
+
 const game = {
   hitstop: 0, // frames de micro-pause restantes (tout est figé à l'impact)
   superFreeze: 0, // arrêt sur image au lancement d'un super
@@ -91,6 +99,7 @@ const game = {
   paused: false,
   inMatch: false,
   showHitboxes: false,
+  mode: 'cpu', // 'cpu', 'training' ou 'versus' (2 joueurs)
   superUser: null, // qui lance son super (la caméra se rapproche de lui)
   koTarget: null, // qui vient d'être mis K.O. (la caméra le suit pendant le ralenti)
 };
@@ -112,8 +121,14 @@ const match = createMatch({
     game.koTarget = null;
   },
   onMatchOver(winner) {
-    const title = winner === 0 ? 'VICTOIRE !' : winner === 1 ? 'DÉFAITE…' : 'MATCH NUL';
-    sound.play(winner === 0 ? 'victory' : 'defeat');
+    let title;
+    if (game.mode === 'versus') {
+      title = winner === -1 ? 'MATCH NUL' : `JOUEUR ${winner + 1} GAGNE !`;
+      sound.play('victory');
+    } else {
+      title = winner === 0 ? 'VICTOIRE !' : winner === 1 ? 'DÉFAITE…' : 'MATCH NUL';
+      sound.play(winner === 0 ? 'victory' : 'defeat');
+    }
     menus.showResult(title);
   },
   sfx: (name) => sound.play(name),
@@ -128,8 +143,17 @@ const menus = createMenus({
     setCharacter(rival, c2);
     view.setArena(arena);
     playerView.setColor(c1.color);
-    rivalView.setColor(c2.color);
-    if (mode === 'training') {
+    // Même perso des deux côtés (possible à 2 joueurs) : on fonce la couleur du joueur 2.
+    rivalView.setColor(c1.id === c2.id ? shiftColor(c2.color, -0.25) : c2.color);
+    playerView.setMarker(mode === 'versus' ? 0x3b6fd8 : null);
+    rivalView.setMarker(mode === 'versus' ? 0xd8343a : null);
+    game.mode = mode;
+    controls.setMode(mode === 'versus' ? 'versus' : 'solo');
+    document.body.classList.toggle('versus', mode === 'versus');
+    if (mode === 'versus') {
+      opponentBrain = null; // le joueur 2 est un humain
+      hud.setNames(c1.name, c2.name, ['J1', 'J2']);
+    } else if (mode === 'training') {
       opponentBrain = createSparring();
       hud.setNames(c1.name, `${c2.name} · entraînement`);
     } else {
@@ -149,6 +173,8 @@ const menus = createMenus({
   onQuit() {
     game.paused = false;
     game.inMatch = false;
+    controls.setMode('solo');
+    document.body.classList.remove('versus');
     match.stop();
     projectiles.length = 0;
     effects.clear();
@@ -165,6 +191,7 @@ const menus = createMenus({
   },
   canPause: () => game.inMatch && match.state.phase !== 'matchOver',
   sound,
+  gamepadNames: () => controls.gamepadNames(),
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
@@ -268,15 +295,17 @@ function watchMovement(f, side) {
 }
 
 function update(dt) {
-  const raw = controls.read(); // toujours lire, pour vider les appuis
+  // Toujours lire les commandes (pour vider les appuis et piloter les menus à la manette).
+  const [p1Raw, p2Raw] = controls.read({ menuOpen: menus.open });
   if (game.paused) {
     fighters.forEach(freezeFighter);
     return;
   }
 
   const fighting = match.fighting && !menus.open;
-  const playerInput = fighting ? raw : NO_INPUT;
-  const rivalInput = fighting ? opponentBrain.think(rival, player) : NO_INPUT;
+  const playerInput = fighting ? p1Raw : NO_INPUT;
+  let rivalInput = NO_INPUT;
+  if (fighting) rivalInput = game.mode === 'versus' ? p2Raw : opponentBrain.think(rival, player);
 
   // Micro-pause à l'impact / arrêt sur image d'un super : tout est figé.
   // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
@@ -379,4 +408,4 @@ function render(alpha) {
 startLoop({ update, render });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match, menus, sound, effects, view };
+window.__game = { player, rival, game, match, menus, sound, effects, view, controls };
