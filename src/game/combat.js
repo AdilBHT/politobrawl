@@ -242,6 +242,30 @@ export function resolveExchange(a, b) {
   return [hitA ? applyHit(b, hitA) : null, hitB ? applyHit(a, hitB) : null];
 }
 
+// « Attaquant » neutre pour les dangers de l'arène (objets qui tombent).
+const ENVIRONMENT = {
+  char: { stats: { power: 1 }, passive: { superRate: 0 } },
+  facing: 0,
+  pos: { x: 0, y: 0, z: 0 },
+  superMeter: 0,
+};
+
+// Un danger de l'arène touche un combattant (depuis le point « from »).
+export function applyEnvironmentHit(target, from, spec) {
+  if (!canBeHit(target)) return null;
+  return applyHit(target, {
+    attacker: ENVIRONMENT,
+    move: spec,
+    isSuper: true, // ne remplit pas de jauge
+    comboStep: 0,
+    lastOfRafale: false,
+    from,
+    block: target.state === 'block',
+    blockFrame: 99,
+    projectile: true, // (pas de contre, pas d'étourdissement de l'« attaquant »)
+  });
+}
+
 // Pour les tests : un seul attaquant.
 export function resolveAttack(attacker, target) {
   const hit = checkHit(attacker, target);

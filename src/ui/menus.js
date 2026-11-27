@@ -26,6 +26,7 @@ export function createMenus({
   sound,
   gamepadNames,
   portraits = {},
+  propsSetting,
 }) {
   const screens = {};
   document.querySelectorAll('.screen').forEach((el) => {
@@ -77,6 +78,14 @@ export function createMenus({
     });
   }
   refreshSoundLabels();
+
+  // Bouton « Objets & dangers : oui / non »
+  function refreshPropsLabel() {
+    document.querySelectorAll('.props-toggle').forEach((b) => {
+      b.textContent = `Objets & dangers : ${propsSetting.enabled ? 'oui' : 'non'}`;
+    });
+  }
+  refreshPropsLabel();
 
   function goHome() {
     inMatch = false;
@@ -253,6 +262,10 @@ export function createMenus({
     restart: () => startMatch(lastMatch),
     quit: goHome,
     rematch: () => startMatch(lastMatch),
+    'toggle-props': () => {
+      propsSetting.setEnabled(!propsSetting.enabled);
+      refreshPropsLabel();
+    },
     'toggle-sound': () => {
       sound.setEnabled(!sound.enabled);
       refreshSoundLabels();

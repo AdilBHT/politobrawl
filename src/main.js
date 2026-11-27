@@ -26,6 +26,8 @@ import { createBot } from './ai/bot.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createProjectileView } from './render/projectileView.js';
+import { createPropsView } from './render/propsView.js';
+import { createProps, PICKUPS } from './game/props.js';
 import { createEffects } from './render/effects.js';
 import { createPortraits } from './render/portraits.js';
 import { CHARACTERS } from './fighters/characters.js';
@@ -57,6 +59,27 @@ rivalView.setCharacter(rival.char);
 const projectiles = []; // ondes en vol
 const projectileView = createProjectileView(view.scene);
 const effects = createEffects(view.scene);
+const props = createProps(); // caisses, bonus, dangers de l'arène
+const propsView = createPropsView(view.scene);
+
+// Réglage « Objets & dangers » (mémorisé dans le navigateur)
+const propsSetting = {
+  enabled: (() => {
+    try {
+      return localStorage.getItem('politobrawl.props') !== 'off';
+    } catch {
+      return true;
+    }
+  })(),
+  setEnabled(on) {
+    this.enabled = on;
+    try {
+      localStorage.setItem('politobrawl.props', on ? 'on' : 'off');
+    } catch {
+      // stockage indisponible : tant pis
+    }
+  },
+};
 const sound = createSound();
 
 // Vibration du téléphone (seulement sur écran tactile, si le téléphone le permet).
@@ -96,6 +119,7 @@ const game = {
   inMatch: false,
   showHitboxes: false,
   mode: 'cpu', // 'cpu', 'training' ou 'versus' (2 joueurs)
+  arena: 'hemicycle',
   superUser: null, // qui lance son super (la caméra se rapproche de lui)
   koTarget: null, // qui vient d'être mis K.O. (la caméra le suit pendant le ralenti)
 };
@@ -110,6 +134,7 @@ const match = createMatch({
     resetFighter(rival, SPAWNS[1]);
     projectiles.length = 0;
     effects.clear();
+    props.reset(game.arena, propsSetting.enabled, fighters);
     game.hitstop = 0;
     game.slowmo = 0;
     game.superFreeze = 0;
@@ -138,6 +163,7 @@ const menus = createMenus({
     setCharacter(player, c1);
     setCharacter(rival, c2);
     view.setArena(arena);
+    game.arena = arena;
     playerView.setCharacter(c1);
     // Même perso des deux côtés (possible à 2 joueurs) : on fonce la couleur du joueur 2.
     rivalView.setCharacter(c2, { suitShift: c1.id === c2.id ? -0.12 : 0 });
@@ -174,6 +200,7 @@ const menus = createMenus({
     match.stop();
     projectiles.length = 0;
     effects.clear();
+    props.clear();
     document.body.classList.remove('super-flash');
     hud.clearMessages();
     resetFighter(player, SPAWNS[0]);
@@ -192,6 +219,7 @@ const menus = createMenus({
   sound,
   gamepadNames: () => controls.gamepadNames(),
   portraits: createPortraits(CHARACTERS),
+  propsSetting,
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
@@ -330,7 +358,7 @@ function update(dt) {
   const fighting = match.fighting && !menus.open;
   const playerInput = fighting ? p1Raw : NO_INPUT;
   let rivalInput = NO_INPUT;
-  if (fighting) rivalInput = game.mode === 'versus' ? p2Raw : opponentBrain.think(rival, player, projectiles);
+  if (fighting) rivalInput = game.mode === 'versus' ? p2Raw : opponentBrain.think(rival, player, projectiles, props.state);
 
   // Micro-pause à l'impact / arrêt sur image d'un super : tout est figé.
   // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
@@ -390,6 +418,37 @@ function update(dt) {
     announce(event, attacker === player ? 0 : 1);
     hitstop = Math.max(hitstop, event.hitstop);
   }
+  // Objets et dangers de l'arène
+  for (const e of props.update(fighters, projectiles, fighting)) {
+    switch (e.type) {
+      case 'crateHit':
+        effects.play('land', e.x, e.z);
+        sound.play('armor');
+        break;
+      case 'crateBreak':
+        effects.play('slam', e.x, e.z, 0.9);
+        sound.play('guardbreak');
+        view.shake(0.12);
+        break;
+      case 'pickup':
+        effects.play('superAura', e.x, e.z);
+        sound.play('parry');
+        hud.callout(fighters.indexOf(e.fighter), PICKUPS[e.kind].label);
+        break;
+      case 'hazardWarn':
+        sound.play('tick');
+        break;
+      case 'hazardImpact':
+        effects.play('slam', e.x, e.z, e.radius);
+        sound.play('slam');
+        view.shake(0.3);
+        break;
+      case 'hazardHit':
+        effects.play('heavy', e.event.point, e.event.dir);
+        if (e.event.type === 'ko') announce(e.event, 1 - fighters.indexOf(e.fighter));
+        break;
+    }
+  }
   game.hitstop = hitstop;
 
   match.update(player, rival);
@@ -430,6 +489,7 @@ function render(alpha) {
   }
   projectileView.update(projectiles, alpha);
   effects.update(dt, view.camera);
+  propsView.update(props.state, now / 1000);
   hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
   fighters.forEach((f, side) => hud.setMeters(side, f.special, f.superMeter / METERS.superMax));
   controls.setReady({ special: player.special >= 1, superReady: player.superMeter >= METERS.superMax });
@@ -439,4 +499,4 @@ function render(alpha) {
 startLoop({ update, render });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match, menus, sound, effects, view, controls };
+window.__game = { player, rival, game, match, menus, sound, effects, view, controls, props };

@@ -162,7 +162,7 @@ export function createBot(level = 'medium') {
   return {
     level,
     label: P.label,
-    think(self, opp, projectiles = []) {
+    think(self, opp, projectiles = [], props = null) {
       const input = { ...EMPTY };
       const dx = opp.pos.x - self.pos.x;
       const dz = opp.pos.z - self.pos.z;
@@ -182,6 +182,19 @@ export function createBot(level = 'medium') {
           plan = { type: 'guard', frames: randInt(15, 30) };
         }
         return input;
+      }
+
+      // --- Réflexe : sortir d'un cercle rouge (un objet va tomber) ---
+      if (self.state === 'free' && props) {
+        const danger = props.hazards.find((h) => Math.hypot(h.x - self.pos.x, h.z - self.pos.z) < h.radius + 0.7);
+        if (danger && chance(0.4 + P.dodge * 0.6)) {
+          let ax = self.pos.x - danger.x;
+          let az = self.pos.z - danger.z;
+          const len = Math.hypot(ax, az) || 1;
+          input.moveX = ax / len;
+          input.moveZ = az / len;
+          return input;
+        }
       }
 
       // --- Réflexe : sauter par-dessus une attaque au ras du sol ---
