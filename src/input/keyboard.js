@@ -11,6 +11,8 @@ const BINDINGS = {
   jump: ['Space'],
   punch: ['KeyJ'],
   kick: ['KeyK'],
+  special: ['KeyL'],
+  super: ['KeyI'],
   guard: ['ShiftLeft', 'ShiftRight', 'KeyU'],
   confirm: ['Enter'],
 };
@@ -45,6 +47,8 @@ export function createKeyboard() {
         jumpPressed: wasPressed('jump'),
         punchPressed: wasPressed('punch'),
         kickPressed: wasPressed('kick'),
+        specialPressed: wasPressed('special'),
+        superPressed: wasPressed('super'),
         guardHeld: isHeld('guard'),
         confirmPressed: wasPressed('confirm'),
       };

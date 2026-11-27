@@ -22,6 +22,7 @@ export function createInput() {
   window.addEventListener('keydown', () => setTouchMode(false));
 
   return {
+    setReady: touch.setReady,
     read() {
       const k = keyboard.read();
       const t = touch.read();
@@ -32,6 +33,8 @@ export function createInput() {
         jumpPressed: k.jumpPressed || t.jumpPressed,
         punchPressed: k.punchPressed || t.punchPressed,
         kickPressed: k.kickPressed || t.kickPressed,
+        specialPressed: k.specialPressed || t.specialPressed,
+        superPressed: k.superPressed || t.superPressed,
         guardHeld: k.guardHeld || t.guardHeld,
         confirmPressed: k.confirmPressed || t.confirmPressed,
       };

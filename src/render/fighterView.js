@@ -84,6 +84,38 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
   blob.position.y = 0.01;
   scene.add(blob);
 
+  // Flash du selfie (disque blanc devant le perso)
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+  const flashDisc = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), flashMat);
+  flashDisc.position.set(0.25, 1.6, 0.75);
+  root.add(flashDisc);
+
+  // Onde de choc au sol (super de Le Pen)
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.7,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), ringMat);
+  shockRing.rotation.x = -Math.PI / 2;
+  shockRing.visible = false;
+  scene.add(shockRing);
+
+  // Aura dorée pendant la préparation d'un super
+  const auraMat = new THREE.MeshBasicMaterial({
+    color: 0xffd23f,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const aura = new THREE.Mesh(new THREE.CapsuleGeometry(0.75, 1.0, 6, 16), auraMat);
+  aura.position.y = 0.95;
+  aura.visible = false;
+  root.add(aura);
+
   // Zone de frappe (visible seulement en mode debug, touche H).
   const hitboxMesh = new THREE.Mesh(
     new THREE.SphereGeometry(1, 16, 12),
@@ -121,19 +153,57 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       body.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
 
       // --- Coups ---
+      const attacking = f.state === 'attack';
+      const move = attacking ? f.attack.move : null;
+      const anim = move ? move.anim : null;
       const ext = attackExtension(f);
-      const name = f.state === 'attack' ? f.attack.name : null;
-      fist.visible = name === 'punch';
-      foot.visible = name === 'kick';
-      if (name === 'punch') fist.position.set(0.15, 1.3, 0.35 + ext * 0.75);
-      if (name === 'kick') foot.position.set(0.15, 0.35 + ext * 0.4, 0.3 + ext * 0.9);
+      const inActive = attacking && f.stateFrame > move.startup && f.stateFrame <= move.startup + move.active;
+      const activeProgress = attacking ? Math.max(0, Math.min(1, (f.stateFrame - move.startup) / move.active)) : 0;
 
-      // Inclinaison du corps : en avant pour le poing, en arrière pour le pied,
-      // et vers l'arrière quand on vient d'encaisser un coup.
+      fist.visible = ['punch', 'rush', 'strike', 'spin', 'flash'].includes(anim);
+      foot.visible = anim === 'kick';
+      fist.scale.setScalar(anim === 'strike' ? 1.9 : 1);
+      limbMat.color.set(anim === 'strike' ? 0xffd23f : 0xf5f0e6);
+      limbMat.emissive.set(anim === 'strike' ? 0x664400 : 0x000000);
+      if (anim === 'punch' || anim === 'strike') fist.position.set(0.15, 1.3, 0.35 + ext * 0.75);
+      if (anim === 'rush') fist.position.set(Math.sin(f.stateFrame * 1.3) * 0.25, 1.25, 0.4 + ext * 0.6);
+      if (anim === 'spin') fist.position.set(0.55 + ext * 0.4, 1.1, 0);
+      if (anim === 'flash') fist.position.set(0.25, 1.55, 0.45); // le téléphone levé
+      if (anim === 'kick') foot.position.set(0.15, 0.35 + ext * 0.4, 0.3 + ext * 0.9);
+
+      // Inclinaison du corps selon le coup, et vers l'arrière quand on vient d'encaisser.
       let lean = 0;
-      if (name === 'punch') lean = ext * 0.18;
-      if (name === 'kick') lean = -ext * 0.22;
+      if (anim === 'punch' || anim === 'strike') lean = ext * 0.18;
+      if (anim === 'kick') lean = -ext * 0.22;
+      if (anim === 'charge' || anim === 'rush') lean = ext * 0.4;
+      if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.25 * ext : 0.3 * ext;
       if (f.state === 'hitstun' && !f.dizzy) lean = -0.35 * (1 - f.stateFrame / f.hitstunFrames);
+
+      // Toupie : le corps tourne sur lui-même pendant l'impact.
+      body.rotation.y = anim === 'spin' && f.stateFrame > move.startup ? activeProgress * Math.PI * 4 : 0;
+
+      // Préparation de l'onde de choc : on s'accroupit, puis on frappe le sol.
+      if (anim === 'slam') {
+        const sq = f.stateFrame <= move.startup ? 1 - 0.25 * ext : 1.08;
+        body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+      }
+      shockRing.visible = anim === 'slam' && inActive;
+      if (shockRing.visible) {
+        const r = 0.6 + activeProgress * move.radius;
+        shockRing.scale.set(r, r, r);
+        shockRing.position.set(x, 0.06, z);
+        ringMat.opacity = 0.8 * (1 - activeProgress * 0.6);
+      }
+
+      // Flash du selfie
+      flashMat.opacity = anim === 'flash' && inActive ? 0.9 * (1 - activeProgress * 0.5) : 0;
+
+      // Aura dorée : préparation d'un super (invincible)
+      aura.visible = !!(attacking && move.invulnStartup && f.stateFrame <= move.startup);
+      if (aura.visible) aura.scale.setScalar(1 + 0.08 * Math.sin(f.stateFrame * 0.8));
+
+      // Charge blindée : bouclier doré devant
+      const charging = anim === 'charge' && f.stateFrame <= move.startup + move.active;
 
       // Au sol : couché sur le dos, puis on se relève à la fin.
       let lying = 0;
@@ -155,8 +225,11 @@ export function createFighterView(scene, { color = 0x3b6fd8 } = {}) {
       }
 
       // Bouclier : bleu en garde, flash blanc si un coup est bloqué, doré si parade.
-      shield.visible = f.state === 'block' || f.guardFlash > 0;
-      if (f.guardFlash > 0) {
+      shield.visible = f.state === 'block' || f.guardFlash > 0 || charging;
+      if (charging) {
+        shieldMat.color.set(0xffc94a);
+        shieldMat.opacity = 0.45;
+      } else if (f.guardFlash > 0) {
         shieldMat.color.set(f.parryFlash ? 0xffd23f : 0xffffff);
         shieldMat.opacity = 0.35 + 0.4 * (f.guardFlash / 12);
       } else {

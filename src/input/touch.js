@@ -6,12 +6,14 @@
 const JOYSTICK_RADIUS = 55; // distance (px) du pouce pour aller à fond
 const DEAD_ZONE = 0.18; // en dessous, on considère que le pouce ne bouge pas
 
-// Boutons d'action. Les boutons Spécial et Super viendront aux étapes suivantes.
+// Boutons d'action.
 const BUTTONS = [
   { action: 'jump', label: 'Saut', className: 'btn-jump' },
   { action: 'punch', label: 'Poing', className: 'btn-punch' },
   { action: 'kick', label: 'Pied', className: 'btn-kick' },
   { action: 'guard', label: 'Garde', className: 'btn-guard' },
+  { action: 'special', label: 'Spécial', className: 'btn-special' },
+  { action: 'super', label: 'Super', className: 'btn-super' },
 ];
 
 // « Capture » le doigt : l'élément continue de le suivre même s'il sort du bouton.
@@ -43,8 +45,10 @@ export function createTouchControls(container) {
   pad.className = 'action-pad';
   container.appendChild(pad);
 
+  const buttonEls = {};
   for (const b of BUTTONS) {
     const el = document.createElement('div');
+    buttonEls[b.action] = el;
     el.className = `action-btn ${b.className}`;
     el.textContent = b.label;
     pad.appendChild(el);
@@ -122,6 +126,11 @@ export function createTouchControls(container) {
   });
 
   return {
+    // Allume les boutons Spécial / Super quand ils sont prêts.
+    setReady({ special, superReady }) {
+      buttonEls.special.classList.toggle('ready', special);
+      buttonEls.super.classList.toggle('ready', superReady);
+    },
     read() {
       const mag = Math.hypot(stick.x, stick.y);
       // Zone morte, puis on remet l'échelle à 0 -> 1 pour garder de la précision.
@@ -133,6 +142,8 @@ export function createTouchControls(container) {
         jumpPressed: pressed.has('jump'),
         punchPressed: pressed.has('punch'),
         kickPressed: pressed.has('kick'),
+        specialPressed: pressed.has('special'),
+        superPressed: pressed.has('super'),
         guardHeld: held.has('guard'),
         confirmPressed: false,
       };

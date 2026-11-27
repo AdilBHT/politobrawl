@@ -45,7 +45,17 @@ Tous les persos ont les mêmes « emplacements », avec un contenu différent :
 - une capacité passive (ex. : +10 % de dégâts sous 30 % de vie),
 - 2 combos signature.
 
-Roster de départ (à valider avec l'utilisateur) : 4 persos pour la première version, puis on en ajoute.
+Roster actuel (validé avec l'utilisateur), données dans `src/fighters/characters.js` :
+
+| Perso | Archétype | Spécial | Super | Passif |
+|---|---|---|---|---|
+| Macron | Le Stratège (équilibré) | « En même temps » : toupie devant + derrière | « 49.3 » : coup imparable | Jupitérien : parade plus facile |
+| Le Pen | La Forteresse (lente, solide) | Charge frontale (ne peut pas être interrompue) | Le Grand Rassemblement : onde au sol autour (on l'évite en sautant) | Inébranlable : recule moins |
+| Mélenchon | Le Tribun (distance) | Coup de gueule : onde sonore | Révolution citoyenne : onde géante qui casse la garde | Tribun : super se remplit plus vite |
+| Bardella | Le Jeune Premier (rapide, fragile) | Selfie flash : élan + étourdit | Buzz viral : rafale de 5 coups | Hyperactif : spécial se recharge plus vite |
+
+- **Jauge Spécial** (violette) : se recharge en 6 s. **Jauge Super** (dorée, 0-100) : se remplit en donnant et en recevant des coups. Lancer un super = arrêt sur image + nom du super à l'écran.
+- On peut enchaîner un poing / pied qui touche directement sur le spécial ou le super.
 
 ### Arènes
 Lieux français reconnaissables (ex. : Assemblée nationale, plateau télé, marché, Élysée…).
@@ -122,7 +132,10 @@ Chaque étape donne quelque chose de jouable à tester.
    `src/ui/menus.js` (navigation clavier : flèches/ZQSD, Entrée/Espace, Échap = retour/pause).
    Persos provisoires (4 couleurs) dans `src/fighters/roster.js` → à remplacer à l'étape 7.
    3 arènes dans `src/render/arenas.js` : Hémicycle, Plateau Télé, Marché (formes simples).
-7. **Personnages uniques** : 4 premiers persos avec stats, spécial, super, passif propres. Jauge spéciale et jauge super.
+7. ✅ **Personnages uniques** : 4 premiers persos avec stats, spécial, super, passif propres. Jauge spéciale et jauge super.
+   Équilibrage : `src/dev/balance.js` (dans la console : `(await import('/src/dev/balance.js')).balance('medium', 40)`).
+   Résultat actuel en IA « Député » : chaque perso gagne entre 44 % et 54 %. En « Président », Bardella est
+   avantagé (~64 %) et Mélenchon désavantagé (~38 %) → à revoir avec de vrais joueurs.
 8. **Ressenti des coups** (« game feel ») : petite pause à l'impact, tremblement de caméra, effets visuels, sons.
 9. **2 joueurs sur le même écran** (clavier partagé ou manettes).
 10. **Style visuel définitif** : choix du style (low-poly, cartoon, etc.), vrais modèles 3D des persos et animations, arènes décorées.

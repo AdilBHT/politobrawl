@@ -682,3 +682,226 @@ body.touch.can-fullscreen #fullscreen {
   50%, 80% { transform: rotate(-90deg); }
   100% { transform: rotate(0deg); }
 }
+
+/* Boutons Spécial et Super (grisés tant que la jauge n'est pas pleine) */
+.btn-special {
+  right: 186px;
+  bottom: 10px;
+  width: 64px;
+  height: 64px;
+  font-size: 12px !important;
+  background: rgba(140, 70, 200, 0.45);
+  opacity: 0.55;
+}
+
+.btn-super {
+  right: 180px;
+  bottom: 90px;
+  width: 64px;
+  height: 64px;
+  font-size: 12px !important;
+  background: rgba(200, 160, 30, 0.4);
+  opacity: 0.55;
+}
+
+.btn-special.ready {
+  background: rgba(150, 70, 220, 0.85);
+  opacity: 1;
+}
+
+.btn-super.ready {
+  background: rgba(240, 190, 30, 0.95);
+  opacity: 1;
+  animation: ready-pulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes ready-pulse {
+  from { box-shadow: 0 0 0 0 rgba(255, 224, 102, 0.8); }
+  to { box-shadow: 0 0 0 8px rgba(255, 224, 102, 0); }
+}
+
+/* ---------- Jauges Spécial et Super (sous les barres de vie) ---------- */
+
+#hud .meters {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+#hud .bar.right .meters {
+  flex-direction: row-reverse;
+}
+
+#hud .meter {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(20, 20, 30, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+}
+
+#hud .meter.special {
+  flex: 1;
+}
+
+#hud .meter.super {
+  flex: 2;
+}
+
+#hud .meter .mfill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+}
+
+#hud .bar.right .meter .mfill {
+  left: auto;
+  right: 0;
+}
+
+#hud .meter.special .mfill {
+  background: #9b59ff;
+}
+
+#hud .meter.super .mfill {
+  background: #c99a1e;
+}
+
+#hud .meter span {
+  display: none;
+}
+
+#hud .meter.special.ready {
+  box-shadow: 0 0 6px #b98aff;
+}
+
+#hud .meter.super.ready {
+  height: 14px;
+  margin-top: -3px;
+  border-color: #fff3b0;
+  animation: super-glow 0.6s ease-in-out infinite alternate;
+}
+
+#hud .meter.super.ready .mfill {
+  background: linear-gradient(90deg, #ffd23f, #fff3b0, #ffd23f);
+}
+
+#hud .meter.super.ready span {
+  display: block;
+  position: absolute;
+  inset: 0;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 12px;
+  text-align: center;
+  color: #4a3200;
+  text-shadow: none;
+  letter-spacing: 2px;
+}
+
+@keyframes super-glow {
+  from { box-shadow: 0 0 4px #ffd23f; }
+  to { box-shadow: 0 0 12px #ffd23f; }
+}
+
+/* Lancement d'un super : l'écran s'assombrit un instant */
+body.super-flash #game canvas {
+  filter: brightness(0.5) saturate(1.4);
+  transition: filter 0.1s;
+}
+
+/* ---------- Fiche du personnage (écran de choix) ---------- */
+
+.overlay .char-info {
+  margin-top: 14px;
+  min-height: 120px;
+  text-align: left;
+  background: rgba(20, 24, 36, 0.8);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 2fr;
+  gap: 8px 20px;
+  font-size: 14px;
+}
+
+.overlay .char-info:empty {
+  display: none;
+}
+
+.overlay .char-info .who b {
+  display: block;
+  font-size: 20px;
+}
+
+.overlay .char-info .who em {
+  display: block;
+  color: #ffe066;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.overlay .char-info .who q {
+  display: block;
+  margin-top: 4px;
+  opacity: 0.8;
+  font-size: 13px;
+}
+
+.overlay .char-info .stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.overlay .char-info .stat span {
+  width: 64px;
+}
+
+.overlay .char-info .stat i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  position: relative;
+  overflow: hidden;
+}
+
+.overlay .char-info .stat i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--v);
+  background: #ffe066;
+}
+
+.overlay .char-info .moves div {
+  margin-bottom: 6px;
+}
+
+.overlay .char-info .moves b {
+  color: #ffe066;
+}
+
+.overlay .char-info .moves .tag {
+  display: inline-block;
+  min-width: 58px;
+  font-size: 11px;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+@media (max-height: 500px) {
+  .overlay .char-info { min-height: 0; padding: 8px 12px; font-size: 12px; margin-top: 8px; }
+  .overlay .char-info .who b { font-size: 16px; }
+  .overlay .char-info .who q, .overlay .char-info .stat { display: none; }
+}
+
+@media (max-width: 560px) {
+  .overlay .char-info { grid-template-columns: 1fr; }
+}

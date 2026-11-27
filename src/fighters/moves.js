@@ -9,6 +9,8 @@
 
 export const MOVES = {
   punch: {
+    isNormal: true, // coup de base (compte dans les combos)
+    anim: 'punch',
     startup: 4,
     active: 3,
     recovery: 9,
@@ -23,6 +25,8 @@ export const MOVES = {
     launch: 3, // (coup final) hauteur de la projection
   },
   kick: {
+    isNormal: true,
+    anim: 'kick',
     startup: 8,
     active: 4,
     recovery: 15,
@@ -56,6 +60,15 @@ export const GUARD = {
   guardBreakStun: 40, // garde cassée par un coup final : étourdi 40 frames
   guardBreakDamage: 0.3, // et prend 30 % des dégâts du coup
   frontAngle: 110, // la garde protège sur 110° de chaque côté (pas dans le dos)
+};
+
+// Jauges
+export const METERS = {
+  specialSeconds: 6, // temps pour recharger le coup spécial
+  superMax: 100,
+  superGainDealt: 1.0, // jauge super gagnée par point de dégât infligé
+  superGainTaken: 0.7, // ... et par point de dégât reçu
+  superGainBlock: 2, // coup bloqué (pour les deux combattants)
 };
 
 export function moveDuration(move) {

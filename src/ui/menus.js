@@ -7,7 +7,7 @@
 // Au clavier : flèches / ZQSD pour choisir, Entrée ou Espace pour valider,
 // Échap pour revenir en arrière (ou mettre en pause pendant un combat).
 
-import { ROSTER, randomCharacter } from '../fighters/roster.js';
+import { CHARACTERS, getCharacter, randomCharacter } from '../fighters/characters.js';
 import { ARENAS, randomArena } from '../render/arenas.js';
 
 const PREV_KEYS = new Set(['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA']);
@@ -39,6 +39,7 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
       const first = screens[name].querySelector('button.selected:not([disabled])') ||
         screens[name].querySelector('button:not([disabled])');
       first?.focus({ preventScroll: true });
+      if (name === 'select') showCharacterInfo(first?.dataset.id ?? CHARACTERS[0].id);
     }
   }
 
@@ -99,18 +100,62 @@ export function createMenus({ onStart, onPause, onResume, onQuit, onPreviewArena
     container.appendChild(b);
   }
 
+  // Fiche détaillée du perso survolé : stats, spécial, super, passif.
+  const charInfo = document.getElementById('character-info');
+  function showCharacterInfo(id) {
+    if (id === 'random') {
+      charInfo.innerHTML = '';
+      return;
+    }
+    const c = getCharacter(id);
+    const stat = (label, v) => `<div class="stat"><span>${label}</span><i style="--v:${Math.round(Math.min(1, v / 1.25) * 100)}%"></i></div>`;
+    charInfo.innerHTML = `
+      <div class="who">
+        <b></b><em></em><q></q>
+        ${stat('Vitesse', c.stats.speed)}
+        ${stat('Puissance', c.stats.power)}
+        ${stat('Solidité', 2 - c.stats.defense)}
+      </div>
+      <div class="moves">
+        <div><span class="tag">Spécial</span> <b class="sp-name"></b> — <span class="sp-desc"></span></div>
+        <div><span class="tag">Super</span> <b class="su-name"></b> — <span class="su-desc"></span></div>
+        <div><span class="tag">Passif</span> <b class="pa-name"></b> — <span class="pa-desc"></span></div>
+      </div>`;
+    // Textes insérés avec textContent (jamais de HTML venant des données)
+    charInfo.querySelector('.who b').textContent = c.fullName;
+    charInfo.querySelector('.who em').textContent = c.title;
+    charInfo.querySelector('.who q').textContent = c.tagline;
+    charInfo.querySelector('.sp-name').textContent = c.special.name;
+    charInfo.querySelector('.sp-desc').textContent = c.special.desc;
+    charInfo.querySelector('.su-name').textContent = c.super.name;
+    charInfo.querySelector('.su-desc').textContent = c.super.desc;
+    charInfo.querySelector('.pa-name').textContent = c.passive.name;
+    charInfo.querySelector('.pa-desc').textContent = c.passive.desc;
+  }
+
   const charCards = document.getElementById('character-cards');
-  for (const c of ROSTER) {
+  for (const c of CHARACTERS) {
     makeCard(charCards, {
       id: c.id,
       title: c.name,
-      subtitle: c.tagline,
+      subtitle: c.title,
       color: hex(c.color),
       onPick: pickCharacter,
-      onFocus: onPreviewCharacter,
+      onFocus: (id) => {
+        showCharacterInfo(id);
+        onPreviewCharacter(id);
+      },
     });
   }
-  makeCard(charCards, { id: 'random', title: 'Au hasard', subtitle: 'Surprise !', color: 'conic-gradient(#3b6fd8, #d8573b, #3fae5a, #e0b52c, #3b6fd8)', onPick: pickCharacter });
+  const randomColors = CHARACTERS.map((c) => hex(c.color));
+  makeCard(charCards, {
+    id: 'random',
+    title: 'Au hasard',
+    subtitle: 'Surprise !',
+    color: `conic-gradient(${[...randomColors, randomColors[0]].join(', ')})`,
+    onPick: pickCharacter,
+    onFocus: showCharacterInfo,
+  });
 
   const arenaCards = document.getElementById('arena-cards');
   for (const a of ARENAS) {

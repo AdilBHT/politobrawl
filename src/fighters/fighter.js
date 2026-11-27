@@ -10,7 +10,8 @@
 //   - 'ko'        : K.O., la manche est finie pour lui
 
 import { ARENA_HALF_SIZE } from '../game/arena.js';
-import { MOVES, COMBO, moveDuration } from './moves.js';
+import { MOVES, COMBO, METERS, moveDuration } from './moves.js';
+import { CHARACTERS } from './characters.js';
 
 // Réglages du mouvement (on les ajustera pour trouver le bon « ressenti »).
 const TUNING = {
@@ -38,17 +39,22 @@ export const MAX_HEALTH = 100;
 export const FIGHTER_RADIUS = TUNING.radius;
 export const DOWN_FRAMES = TUNING.downFrames;
 
-export function createFighter(spawn = {}) {
+export function createFighter(spawn = {}, char = CHARACTERS[0]) {
   const f = {
     pos: { x: 0, y: 0, z: 0 },
     prevPos: { x: 0, y: 0, z: 0 }, // position au pas précédent (pour l'interpolation)
     vel: { x: 0, y: 0, z: 0 },
+    char, // le personnage (stats, coups spéciaux, passif)
   };
   resetFighter(f, spawn);
   return f;
 }
 
 // Remet un combattant à neuf (début de manche).
+export function setCharacter(f, char) {
+  f.char = char;
+}
+
 export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
   Object.assign(f.pos, { x, y: 0, z });
   Object.assign(f.prevPos, f.pos);
@@ -58,6 +64,10 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     prevFacing: facing,
     onGround: true,
     health: MAX_HEALTH,
+    special: 0, // jauge du coup spécial (0 à 1, se recharge avec le temps)
+    superMeter: 0, // jauge du super (0 à 100, se remplit en donnant et recevant des coups)
+    pendingProjectile: null, // onde à lancer (le jeu la crée)
+    superStarted: false, // vient de lancer son super (le jeu affiche l'effet)
     state: 'free',
     stateFrame: 0, // nombre de frames passées dans l'état actuel
     attack: null, // { name, move, hasHit, comboStep }
@@ -96,8 +106,14 @@ export function bufferInput(f, input, dt, frozen = false) {
   const T = TUNING;
   const tick = frozen ? 0 : dt;
   f.jumpBufferTimer = input.jumpPressed ? T.jumpBuffer : Math.max(0, f.jumpBufferTimer - tick);
-  if (input.punchPressed || input.kickPressed) {
-    f.bufferedAttack = input.kickPressed ? 'kick' : 'punch';
+  // Ordre de priorité si plusieurs touches en même temps : super, spécial, pied, poing.
+  let wanted = null;
+  if (input.punchPressed) wanted = 'punch';
+  if (input.kickPressed) wanted = 'kick';
+  if (input.specialPressed && f.special >= 1) wanted = 'special';
+  if (input.superPressed && f.superMeter >= METERS.superMax) wanted = 'super';
+  if (wanted) {
+    f.bufferedAttack = wanted;
     f.attackBufferTimer = T.attackBuffer;
   } else {
     f.attackBufferTimer = Math.max(0, f.attackBufferTimer - tick);
@@ -127,17 +143,29 @@ function faceTowards(f, opponent, maxTurn = Math.PI) {
   f.facing += Math.max(-maxTurn, Math.min(maxTurn, d));
 }
 
+// Le coup correspondant à un nom : poing, pied, ou ceux du personnage.
+export function getMove(f, name) {
+  if (name === 'special') return f.char.special.move;
+  if (name === 'super') return f.char.super.move;
+  return MOVES[name];
+}
+
 function startAttack(f, name, opponent, comboStep) {
-  const move = MOVES[name];
+  const move = getMove(f, name);
   setState(f, 'attack');
-  f.attack = { name, move, hasHit: false, comboStep };
+  f.attack = { name, move, hasHit: false, hitCount: 0, lastHitFrame: -99, comboStep };
   f.bufferedAttack = null;
   f.attackBufferTimer = 0;
+  if (name === 'special') f.special = 0;
+  if (name === 'super') {
+    f.superMeter = 0;
+    f.superStarted = true;
+  }
 
   // Visée automatique : si l'adversaire est proche, on se tourne vers lui.
   if (opponent) {
     const dist = Math.hypot(opponent.pos.x - f.pos.x, opponent.pos.z - f.pos.z);
-    if (dist < TUNING.autoAimRange) faceTowards(f, opponent);
+    if (dist < Math.max(TUNING.autoAimRange, move.aimRange ?? 0)) faceTowards(f, opponent);
   }
 }
 
@@ -170,15 +198,19 @@ export function updateFighter(f, input, dt, opponent = null) {
     case 'attack': {
       const { move, hasHit, comboStep } = f.attack;
       // Petit élan vers l'avant au moment de l'impact
-      if (f.stateFrame === move.startup && f.onGround) {
+      if (move.lunge && f.stateFrame === move.startup && f.onGround) {
         f.vel.x += Math.sin(f.facing) * move.lunge;
         f.vel.z += Math.cos(f.facing) * move.lunge;
       }
+      // Coup qui lance une onde (le jeu la crée à partir de pendingProjectile)
+      if (move.projectile && f.stateFrame === move.startup) f.pendingProjectile = move.projectile;
       // On peut enchaîner dès la fin de la phase d'impact, si le coup a touché.
-      const canChain = f.stateFrame >= move.startup + move.active;
-      if (f.bufferedAttack && hasHit && canChain && comboStep < COMBO.maxSteps) {
-        // Combo : le coup a touché, on enchaîne tout de suite le suivant.
-        startAttack(f, f.bufferedAttack, opponent, comboStep + 1);
+      // Après un coup de base, on peut aussi enchaîner sur le spécial ou le super.
+      const canChain = move.isNormal && hasHit && f.stateFrame >= move.startup + move.active;
+      const next = f.bufferedAttack;
+      const nextIsNormal = next === 'punch' || next === 'kick';
+      if (next && canChain && (!nextIsNormal || comboStep < COMBO.maxSteps)) {
+        startAttack(f, next, opponent, nextIsNormal ? comboStep + 1 : 0);
       } else if (f.stateFrame >= moveDuration(move)) {
         setState(f, 'free');
       }
@@ -188,7 +220,15 @@ export function updateFighter(f, input, dt, opponent = null) {
 
   if (f.state === 'free') {
     if (input.guardHeld && f.onGround) setState(f, 'block');
-    else if (f.bufferedAttack) startAttack(f, f.bufferedAttack, opponent, 1);
+    else if (f.bufferedAttack) {
+      const isNormal = f.bufferedAttack === 'punch' || f.bufferedAttack === 'kick';
+      startAttack(f, f.bufferedAttack, opponent, isNormal ? 1 : 0);
+    }
+  }
+
+  // --- Jauge du coup spécial : se recharge avec le temps ---
+  if (!(f.state === 'attack' && f.attack.name === 'special') && f.state !== 'ko') {
+    f.special = Math.min(1, f.special + (dt / METERS.specialSeconds) * f.char.passive.specialRate);
   }
 
   const free = f.state === 'free';
@@ -209,8 +249,18 @@ export function updateFighter(f, input, dt, opponent = null) {
   else if (free) accel = moving ? T.groundAccel : T.groundFriction;
   else if (f.state === 'attack' || f.state === 'block') accel = T.attackFriction;
   else accel = T.hitstunFriction;
-  f.vel.x = approach(f.vel.x, dx * T.runSpeed, accel * dt);
-  f.vel.z = approach(f.vel.z, dz * T.runSpeed, accel * dt);
+  const speed = T.runSpeed * f.char.stats.speed;
+  f.vel.x = approach(f.vel.x, dx * speed, accel * dt);
+  f.vel.z = approach(f.vel.z, dz * speed, accel * dt);
+
+  // Coups qui foncent vers l'avant (charge, élan...)
+  if (f.state === 'attack' && f.attack.move.dash) {
+    const { from, to, speed: dashSpeed } = f.attack.move.dash;
+    if (f.stateFrame >= from && f.stateFrame <= to) {
+      f.vel.x = Math.sin(f.facing) * dashSpeed;
+      f.vel.z = Math.cos(f.facing) * dashSpeed;
+    }
+  }
 
   // --- Rotation vers la direction de marche ---
   if (moving) {

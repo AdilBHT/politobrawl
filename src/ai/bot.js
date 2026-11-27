@@ -19,6 +19,8 @@ export const DIFFICULTIES = {
     parry: 0.03, // chance de tenter une parade quand on l'attaque
     punish: 0.2, // chance de punir une erreur (coup raté, étourdi)
     sloppy: 0.25, // chance d'attaquer dans le vide (trop loin)
+    useSpecial: 0.15, // chance d'utiliser son coup spécial quand il est prêt et à bonne distance
+    useSuper: 0.25, // pareil pour le super
   },
   medium: {
     label: 'Député',
@@ -30,6 +32,8 @@ export const DIFFICULTIES = {
     parry: 0.12,
     punish: 0.55,
     sloppy: 0.1,
+    useSpecial: 0.35,
+    useSuper: 0.6,
   },
   hard: {
     label: 'Président',
@@ -41,6 +45,8 @@ export const DIFFICULTIES = {
     parry: 0.35,
     punish: 0.9,
     sloppy: 0,
+    useSpecial: 0.55,
+    useSuper: 0.9,
   },
 };
 
@@ -73,6 +79,7 @@ export function createBot(level = 'medium') {
   let pressedDuring = null;
   let lastSeenAttack = null; // pour ne réagir qu'une fois à chaque coup adverse
   let strafeSide = 1;
+  let pressNext = null; // 'special' ou 'super' à lancer dès que possible
 
   function chooseCombo(punishing) {
     const length = punishing ? Math.max(2, P.comboLength[1]) : randInt(...P.comboLength);
@@ -103,6 +110,17 @@ export function createBot(level = 'medium') {
     // L'adversaire est au sol ou invincible : inutile d'attaquer, on se replace.
     if (opp.state === 'knockdown' || opp.invuln > 0) {
       plan = { type: dist < 2.2 ? 'retreat' : 'strafe', frames: randInt(15, 30) };
+      return;
+    }
+
+    // Coup spécial / super : prêts et à la bonne distance ?
+    const inRange = (move) => dist >= move.aiRange[0] && dist <= move.aiRange[1];
+    if (self.superMeter >= 100 && inRange(self.char.super.move) && chance(oppVulnerable ? 1 : P.useSuper)) {
+      pressNext = 'super';
+      return;
+    }
+    if (self.special >= 1 && inRange(self.char.special.move) && chance(P.useSpecial)) {
+      pressNext = 'special';
       return;
     }
 
@@ -151,6 +169,7 @@ export function createBot(level = 'medium') {
       // Sonné, au sol, K.O. : il ne contrôle rien, il oublie son plan.
       if (self.state === 'hitstun' || self.state === 'knockdown' || self.state === 'ko') {
         combo = [];
+        pressNext = null;
         plan = { type: 'wait', frames: 0 };
         thinkTimer = 0;
         // En se relevant d'une série de coups, il pense parfois à se protéger.
@@ -170,6 +189,17 @@ export function createBot(level = 'medium') {
           plan = { type: 'guard', frames: randInt(18, 30) };
           combo = [];
         }
+      }
+
+      // --- Lancer le spécial / super décidé ---
+      if (pressNext) {
+        if (self.state === 'free') {
+          input[`${pressNext}Pressed`] = true;
+          pressNext = null;
+        } else if (self.state !== 'attack') {
+          pressNext = null;
+        }
+        return input;
       }
 
       // --- Exécution d'un combo ---

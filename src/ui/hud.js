@@ -3,6 +3,10 @@
 
 export function createHud() {
   const makeBar = (id) => ({
+    special: document.querySelector(`#${id} .meter.special`),
+    superEl: document.querySelector(`#${id} .meter.super`),
+    lastSpecial: -1,
+    lastSuper: -1,
     fill: document.querySelector(`#${id} .fill`),
     trail: document.querySelector(`#${id} .trail`),
     rounds: document.querySelector(`#${id} .rounds`),
@@ -37,6 +41,22 @@ export function createHud() {
     setHealth(leftRatio, rightRatio) {
       setBar(bars[0], leftRatio);
       setBar(bars[1], rightRatio);
+    },
+    // Jauges sous les barres de vie (side : 0 = gauche, 1 = droite ; valeurs de 0 à 1).
+    setMeters(side, specialRatio, superRatio) {
+      const bar = bars[side];
+      const sp = Math.round(specialRatio * 100);
+      const su = Math.round(superRatio * 100);
+      if (sp !== bar.lastSpecial) {
+        bar.lastSpecial = sp;
+        bar.special.firstElementChild.style.width = `${sp}%`;
+        bar.special.classList.toggle('ready', sp >= 100);
+      }
+      if (su !== bar.lastSuper) {
+        bar.lastSuper = su;
+        bar.superEl.firstElementChild.style.width = `${su}%`;
+        bar.superEl.classList.toggle('ready', su >= 100);
+      }
     },
     setTimer(seconds) {
       if (seconds === lastTimer) return;

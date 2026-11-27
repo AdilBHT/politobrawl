@@ -14,6 +14,10 @@
         <div class="bar" id="bar-left">
           <div class="name"></div>
           <div class="track"><div class="trail"></div><div class="fill"></div></div>
+          <div class="meters">
+            <div class="meter special" title="Spécial"><div class="mfill"></div></div>
+            <div class="meter super" title="Super"><div class="mfill"></div><span>SUPER</span></div>
+          </div>
           <div class="rounds"></div>
           <div class="callout"></div>
         </div>
@@ -24,13 +28,17 @@
         <div class="bar right" id="bar-right">
           <div class="name"></div>
           <div class="track"><div class="trail"></div><div class="fill"></div></div>
+          <div class="meters">
+            <div class="meter special" title="Spécial"><div class="mfill"></div></div>
+            <div class="meter super" title="Super"><div class="mfill"></div><span>SUPER</span></div>
+          </div>
           <div class="rounds"></div>
           <div class="callout"></div>
         </div>
       </div>
       <div id="message"></div>
       <div class="help">
-        ZQSD : bouger · Espace : sauter · J : poing · K : pied · Shift : garde · Échap : pause
+        ZQSD : bouger · Espace : sauter · J : poing · K : pied · L : spécial · I : super · Shift : garde · Échap : pause
       </div>
     </div>
 
@@ -49,7 +57,7 @@
           <button type="button" data-action="howto" class="secondary">Comment jouer</button>
         </div>
         <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
-        <p class="version">v0.2</p>
+        <p class="version">v0.3</p>
       </div>
     </section>
 
@@ -71,6 +79,7 @@
       <div class="panel wide">
         <h2>Choisis ton combattant</h2>
         <div class="cards" id="character-cards"></div>
+        <div class="char-info" id="character-info"></div>
         <button type="button" class="back">Retour</button>
       </div>
     </section>
@@ -97,6 +106,8 @@
               <tr><th>Poing</th><td>J · Poing</td></tr>
               <tr><th>Pied</th><td>K · Pied</td></tr>
               <tr><th>Garde</th><td>Shift (maintenir) · Garde</td></tr>
+              <tr><th>Spécial</th><td>L · Spécial (jauge violette pleine)</td></tr>
+              <tr><th>Super</th><td>I · Super (jauge dorée pleine)</td></tr>
               <tr><th>Pause</th><td>Échap · bouton II</td></tr>
             </table>
           </div>
@@ -106,6 +117,7 @@
               <li>2 manches gagnantes, 60 secondes par manche.</li>
               <li><b>Combo</b> : enchaîne 3 coups qui touchent. Le 3ᵉ met au sol et casse la garde.</li>
               <li><b>Garde</b> : bloque les coups. Lève-la au dernier moment pour une <b>parade</b> qui étourdit l'adversaire.</li>
+              <li><b>Spécial</b> : propre à chaque perso, se recharge avec le temps. <b>Super</b> : se remplit en donnant et en recevant des coups.</li>
               <li>Fin du temps : celui qui a le plus de vie gagne la manche.</li>
             </ul>
           </div>
