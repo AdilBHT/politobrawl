@@ -41,6 +41,7 @@ export function createMenus({
   onlinePick,
   onlineRematch,
   onlineReselect,
+  settings,
 }) {
   const screens = {};
   document.querySelectorAll('.screen').forEach((el) => {
@@ -104,6 +105,21 @@ export function createMenus({
     });
   }
   refreshPropsLabel();
+
+  // Options : volume et qualité graphique
+  const volumeInput = document.getElementById('opt-volume');
+  const volumeValue = document.getElementById('opt-volume-value');
+  function refreshOptions() {
+    volumeInput.value = Math.round(settings.volume * 100);
+    volumeValue.textContent = `${volumeInput.value} %`;
+    const q = settings.quality === 'auto' ? `auto (${settings.effectiveQuality})` : settings.quality;
+    document.querySelectorAll('.quality-toggle').forEach((b) => (b.textContent = `Graphismes : ${q}`));
+  }
+  volumeInput.addEventListener('input', () => {
+    settings.setVolume(Number(volumeInput.value) / 100);
+    volumeValue.textContent = `${volumeInput.value} %`;
+  });
+  refreshOptions();
 
   function goHome() {
     inMatch = false;
@@ -434,6 +450,15 @@ export function createMenus({
         onlineRematch();
       } else startMatch(lastMatch);
     },
+    options: () => {
+      refreshOptions();
+      show('options');
+    },
+    about: () => show('about'),
+    'cycle-quality': () => {
+      settings.cycleQuality();
+      refreshOptions();
+    },
     'toggle-props': () => {
       propsSetting.setEnabled(!propsSetting.enabled);
       refreshPropsLabel();
@@ -510,7 +535,14 @@ export function createMenus({
       return;
     }
     if (!current) return;
-    const buttons = [...screens[current].querySelectorAll('button:not([disabled])')];
+    if (document.activeElement === volumeInput && ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) {
+      e.preventDefault();
+      const step = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -5 : 5;
+      volumeInput.value = Math.max(0, Math.min(100, Number(volumeInput.value) + step));
+      volumeInput.dispatchEvent(new Event('input'));
+      return;
+    }
+    const buttons = [...screens[current].querySelectorAll('button:not([disabled]), input[type=range]')];
     const index = buttons.indexOf(document.activeElement);
     if (PREV_KEYS.has(e.code) || NEXT_KEYS.has(e.code)) {
       e.preventDefault();

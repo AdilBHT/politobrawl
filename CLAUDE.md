@@ -174,3 +174,9 @@ Chaque étape donne quelque chose de jouable à tester.
     `loop.js` : horloge de secours (Web Worker) pour que l'hôte continue en arrière-plan (en ligne seulement) ;
     en solo, quitter l'onglet met en pause. Testé avec deux onglets via le vrai service PeerJS.
 13. **Finitions** : mise en ligne, installable sur téléphone (PWA), options (volume, qualité graphique), avertissement satire.
+    ✅ Options (`src/ui/settings.js` : volume, graphismes auto/haute/moyenne/basse), écran « À propos »
+    (satire, vie privée, crédits). ✅ PWA : `public/manifest.webmanifest`, `public/sw.js` (marche hors
+    connexion après une 1re visite, en version construite seulement), icônes dans `public/icons`
+    (régénérer avec `python tools/make_icons.py`). ✅ `vite.config.js` (`base: './'`), `npm run build` → `dist/`,
+    `npm run preview` pour tester la version finale. ✅ Mise en ligne auto : `.github/workflows/deploy.yml`.
+    Décision : dépôt GitHub **public** + **GitHub Pages**. Reste : créer le dépôt avec l'utilisateur et envoyer le code.

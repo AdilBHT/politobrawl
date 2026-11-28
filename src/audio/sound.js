@@ -21,6 +21,8 @@ export function createSound() {
   let master = null;
   let noiseBuffer = null;
   let enabled = loadEnabled();
+  let volume = 1; // 0 à 1 (réglé dans les options)
+  const gainValue = () => (enabled ? 0.55 * volume : 0);
 
   // Le navigateur n'autorise le son qu'après un premier clic / appui de touche.
   function unlock() {
@@ -30,7 +32,7 @@ export function createSound() {
       ctx = new AudioCtx();
       const compressor = ctx.createDynamicsCompressor(); // évite que ça sature
       master = ctx.createGain();
-      master.gain.value = enabled ? 0.55 : 0;
+      master.gain.value = gainValue();
       master.connect(compressor);
       compressor.connect(ctx.destination);
       // 1 seconde de bruit blanc, réutilisée par tous les sons
@@ -236,9 +238,13 @@ export function createSound() {
     get enabled() {
       return enabled;
     },
+    setVolume(v) {
+      volume = v;
+      if (master) master.gain.value = gainValue();
+    },
     setEnabled(on) {
       enabled = on;
-      if (master) master.gain.value = on ? 0.55 : 0;
+      if (master) master.gain.value = gainValue();
       try {
         localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off');
       } catch {

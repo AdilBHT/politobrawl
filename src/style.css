@@ -1225,3 +1225,42 @@ body.online #screen-pause [data-action='restart'] {
 #net-lag.show {
   display: block;
 }
+
+/* ---------- Options ---------- */
+
+.overlay .volume-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 auto 14px;
+  max-width: 360px;
+  font-weight: 800;
+}
+
+.overlay .volume-row input[type='range'] {
+  flex: 1;
+  accent-color: #ffe066;
+  height: 28px;
+}
+
+.overlay .volume-row input[type='range']:focus-visible {
+  outline: 3px solid #ffe066;
+  outline-offset: 2px;
+}
+
+.overlay .volume-row span {
+  min-width: 48px;
+  text-align: right;
+}
+
+.overlay .about p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (max-height: 500px) {
+  .overlay .volume-row { margin-bottom: 6px; }
+  .overlay .about p { font-size: 12px; }
+}

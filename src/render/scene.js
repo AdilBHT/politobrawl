@@ -81,6 +81,21 @@ export function createScene(container) {
   window.addEventListener('resize', resize);
   resize();
 
+  // Qualité graphique : finesse de l'image et ombres (les téléphones modestes préfèrent « basse »)
+  function setQuality(level) {
+    const dpr = window.devicePixelRatio || 1;
+    const ratio = { haute: Math.min(dpr, 2), moyenne: Math.min(dpr, 1.5), basse: 1 }[level] ?? Math.min(dpr, 2);
+    renderer.setPixelRatio(ratio);
+    sun.castShadow = level !== 'basse';
+    const size = level === 'haute' ? 2048 : 1024;
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null; // sera recréée à la bonne taille
+    }
+    resize();
+  }
+
   let orbitAngle = 0;
   let zoom = 1; // 1 = normal, plus petit = plus près
   let trauma = 0; // intensité du tremblement (0 à 1), redescend toute seule
@@ -103,6 +118,7 @@ export function createScene(container) {
     scene,
     camera,
     setArena,
+    setQuality,
     // Secoue la caméra (strength de 0 à 1).
     shake(strength) {
       trauma = Math.min(1, trauma + strength);

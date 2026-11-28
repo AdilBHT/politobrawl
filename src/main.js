@@ -35,6 +35,7 @@ import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { setupFullscreen } from './ui/fullscreen.js';
+import { createSettings } from './ui/settings.js';
 import { randomArena } from './render/arenas.js';
 import { createOnline, normalizeCode } from './net/online.js';
 import {
@@ -47,6 +48,11 @@ import {
   serializeInput,
   parseInput,
 } from './net/sync.js';
+
+// Version en ligne : on installe le « service worker » (jeu installable, marche sans connexion).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 
 // Pas de menu « clic droit / appui long » sur le jeu.
 window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -93,6 +99,14 @@ const propsSetting = {
   },
 };
 const sound = createSound();
+
+// Réglages du joueur (volume, qualité graphique)
+const settings = createSettings({
+  onVolume: (v) => sound.setVolume(v),
+  onQuality: (q) => view.setQuality(q),
+});
+sound.setVolume(settings.volume);
+view.setQuality(settings.effectiveQuality);
 
 // Vibration du téléphone (seulement sur écran tactile, si le téléphone le permet).
 function vibrate(ms) {
@@ -318,6 +332,7 @@ const menus = createMenus({
   onlinePick: (id) => onlinePick(id),
   onlineRematch: () => onlineRematch(),
   onlineReselect: () => onlineReselect(),
+  settings,
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).

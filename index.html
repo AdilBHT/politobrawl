@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Politobrawl</title>
+    <meta name="description" content="Jeu de baston satirique en 3D avec des personnalités politiques françaises caricaturées. Solo, à deux ou en ligne." />
+    <meta name="theme-color" content="#1b1f2a" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/favicon-48.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body class="in-menu">
@@ -61,10 +68,10 @@
           <button type="button" data-action="versus">2 joueurs</button>
           <button type="button" data-action="online">En ligne</button>
           <button type="button" data-action="howto" class="secondary">Comment jouer</button>
-          <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
+          <button type="button" data-action="options" class="secondary">Options</button>
         </div>
         <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
-        <p class="version">v0.8</p>
+        <p class="version">v1.0</p>
       </div>
     </section>
 
@@ -188,6 +195,52 @@
       </div>
     </section>
 
+    <!-- Options -->
+    <section id="screen-options" class="overlay screen">
+      <div class="panel">
+        <h2>Options</h2>
+        <div class="volume-row">
+          <label for="opt-volume">Volume</label>
+          <input type="range" id="opt-volume" min="0" max="100" step="5" value="100" />
+          <span id="opt-volume-value">100 %</span>
+        </div>
+        <div class="choices column">
+          <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
+          <button type="button" data-action="cycle-quality" class="secondary quality-toggle">Graphismes : auto</button>
+          <button type="button" data-action="toggle-props" class="secondary props-toggle">Objets &amp; dangers : oui</button>
+          <button type="button" data-action="about" class="secondary">À propos</button>
+        </div>
+        <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
+    <!-- À propos -->
+    <section id="screen-about" class="overlay screen">
+      <div class="panel">
+        <h2>À propos</h2>
+        <div class="howto about">
+          <div>
+            <h3>Jeu satirique</h3>
+            <p>Politobrawl est une <b>parodie humoristique</b>. Les personnages sont des caricatures de personnalités
+            publiques, créées pour le jeu : aucune photo, aucun lien avec les personnes réelles, et aucune prise
+            de position. Tous les bords politiques en prennent pour leur grade.</p>
+          </div>
+          <div>
+            <h3>Vie privée</h3>
+            <p>Aucun compte, aucune publicité, aucun traceur. Tes réglages restent dans ton navigateur.
+            En ligne, la mise en relation passe par le service gratuit PeerJS : il voit, comme ton adversaire,
+            l'adresse internet (IP) de ton appareil — rien d'autre.</p>
+          </div>
+          <div>
+            <h3>Fabriqué avec</h3>
+            <p>Three.js (3D), PeerJS (en ligne) et Vite. Figurines, décors et sons sont entièrement
+            créés par le code. Inspiré par le concept des jeux de baston satiriques.</p>
+          </div>
+        </div>
+        <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
     <!-- Comment jouer -->
     <section id="screen-howto" class="overlay screen">
       <div class="panel">
@@ -231,7 +284,7 @@
           <button type="button" data-action="resume">Reprendre</button>
           <button type="button" data-action="restart" class="secondary">Recommencer le match</button>
           <button type="button" data-action="howto" class="secondary">Comment jouer</button>
-          <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
+          <button type="button" data-action="options" class="secondary">Options</button>
           <button type="button" data-action="quit" class="secondary">Quitter (menu principal)</button>
         </div>
       </div>
