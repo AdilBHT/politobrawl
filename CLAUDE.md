@@ -179,4 +179,8 @@ Chaque étape donne quelque chose de jouable à tester.
     connexion après une 1re visite, en version construite seulement), icônes dans `public/icons`
     (régénérer avec `python tools/make_icons.py`). ✅ `vite.config.js` (`base: './'`), `npm run build` → `dist/`,
     `npm run preview` pour tester la version finale. ✅ Mise en ligne auto : `.github/workflows/deploy.yml`.
-    Décision : dépôt GitHub **public** + **GitHub Pages**. Reste : créer le dépôt avec l'utilisateur et envoyer le code.
+    Décision : dépôt GitHub **public** + **GitHub Pages**.
+    ✅ En ligne : dépôt https://github.com/AdilBHT/politobrawl — jeu https://adilbht.github.io/politobrawl/
+    Chaque `git push` sur `main` republie le jeu automatiquement (onglet *Actions* du dépôt, ~30 s).
+    Les commits sont signés avec l'adresse anonyme GitHub (`87835893+AdilBHT@users.noreply.github.com`,
+    réglée dans `git config user.email` du projet) : ne jamais remettre l'e-mail personnel.
