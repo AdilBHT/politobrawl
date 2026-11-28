@@ -1120,3 +1120,108 @@ body.touch .touch-only {
   .overlay .bracket-cell.pair-top { margin-top: 2px; }
   #screen-bracket .choices button { padding: 5px 14px; font-size: 14px; }
 }
+
+/* ---------- En ligne ---------- */
+
+#screen-online .online-part {
+  display: none;
+}
+
+#screen-online[data-part='choose'] .part-choose,
+#screen-online[data-part='waiting'] .part-waiting,
+#screen-online[data-part='status'] .part-status {
+  display: block;
+}
+
+.overlay .join-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.overlay .join-row input {
+  width: 150px;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 6px;
+  text-align: center;
+  text-transform: uppercase;
+  padding: 8px;
+  border-radius: 12px;
+  border: 3px solid #fff;
+  background: rgba(20, 24, 36, 0.85);
+  color: #ffe066;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.overlay .room-code {
+  font-size: clamp(36px, 8vw, 64px);
+  font-weight: 900;
+  letter-spacing: 10px;
+  color: #ffe066;
+  -webkit-text-stroke: 1.5px #2b1d00;
+  margin: 4px 0 14px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.overlay .waiting-dots::after {
+  content: '';
+  animation: dots 1.4s steps(4) infinite;
+}
+
+@keyframes dots {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}
+
+.overlay .online-note {
+  margin: 16px auto 0;
+  max-width: 420px;
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.overlay button.back-link {
+  margin-top: 12px;
+  background: transparent;
+  font-size: 15px;
+  padding: 8px 20px;
+}
+
+/* Pas de « Recommencer le match » en ligne (le combat ne se met pas en pause) */
+body.online #screen-pause [data-action='restart'] {
+  display: none;
+}
+
+@media (max-height: 500px) {
+  .overlay .room-code { font-size: 32px; margin: 0 0 6px; }
+  .overlay .join-row { margin-top: 8px; }
+  .overlay .join-row input { font-size: 18px; padding: 5px; }
+  .overlay .online-note { margin-top: 8px; }
+}
+
+/* En ligne : la connexion ne répond plus */
+#net-lag {
+  display: none;
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: rgba(20, 20, 30, 0.8);
+  color: #ffe066;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+#net-lag.show {
+  display: block;
+}

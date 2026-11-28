@@ -36,6 +36,11 @@ export function createMenus({
   gamepadNames,
   portraits = {},
   propsSetting,
+  onlineHost,
+  onlineJoin,
+  onlinePick,
+  onlineRematch,
+  onlineReselect,
 }) {
   const screens = {};
   document.querySelectorAll('.screen').forEach((el) => {
@@ -75,6 +80,8 @@ export function createMenus({
 
   function back() {
     if (current === 'pause') return resume();
+    // En ligne : revenir en arrière = quitter le salon
+    if (current === 'online' || (choice.mode === 'online' && current === 'select')) return goHome();
     if (history.length === 0) return;
     // Retour depuis le choix du joueur 2 : on revient au choix du joueur 1.
     if (current === 'select' && choice.mode === 'versus' && selecting === 'p2') selecting = 'p1';
@@ -223,6 +230,13 @@ export function createMenus({
   makeCard(arenaCards, { id: 'random', title: 'Au hasard', subtitle: 'Surprise !', color: 'conic-gradient(#b3262e, #29d3ff, #2f8f4e, #b3262e)', onPick: pickArena });
 
   function pickCharacter(id) {
+    if (choice.mode === 'online') {
+      const myId = id === 'random' ? randomCharacter().id : id;
+      // (d'abord le message d'attente : si l'adversaire a déjà choisi, le combat le remplace aussitôt)
+      onlineScreen('status', 'En attente du choix de ton adversaire…');
+      onlinePick(myId);
+      return;
+    }
     if (choice.mode === 'tournament') {
       const playerId = id === 'random' ? randomCharacter().id : id;
       tour = createTournament(playerId, CHARACTERS.map((c) => c.id));
@@ -334,8 +348,57 @@ export function createMenus({
     startMatch(resolveChoice());
   }
 
+  // --- En ligne ---
+  const onlineEl = document.getElementById('screen-online');
+  const codeInput = document.getElementById('online-code');
+  let inviteLink = '';
+
+  // Affiche l'écran « en ligne » dans un de ses 3 états : choose, waiting, status
+  function onlineScreen(part, message = '') {
+    onlineEl.dataset.part = part;
+    document.getElementById('online-status').textContent = message;
+    history = [];
+    show('online', { remember: false });
+    if (part === 'choose') codeInput.value = '';
+  }
+
+  function joinFromInput() {
+    onlineJoin(codeInput.value);
+  }
+
+  // Le navigateur sait-il « partager » (menu de partage du téléphone) ?
+  document.getElementById('online-share').hidden = !navigator.share;
+
   // --- Boutons des écrans ---
   const actions = {
+    online: () => {
+      choice.mode = 'online';
+      onlineScreen('choose');
+      codeInput.focus({ preventScroll: true });
+    },
+    'online-host': () => onlineHost(),
+    'online-join': joinFromInput,
+    'online-leave': goHome,
+    'online-copy': async () => {
+      const b = document.getElementById('online-copy');
+      try {
+        await navigator.clipboard.writeText(inviteLink);
+        b.textContent = 'Lien copié !';
+      } catch {
+        // Méthode de secours (adresses locales non sécurisées, vieux navigateurs)
+        const temp = document.createElement('textarea');
+        temp.value = inviteLink;
+        document.body.appendChild(temp);
+        temp.select();
+        const ok = document.execCommand('copy');
+        temp.remove();
+        b.textContent = ok ? 'Lien copié !' : 'Copie impossible';
+      }
+      setTimeout(() => (b.textContent = 'Copier le lien'), 1800);
+    },
+    'online-share': () => {
+      navigator.share?.({ title: 'Politobrawl', text: 'Viens te battre contre moi sur Politobrawl !', url: inviteLink }).catch(() => {});
+    },
     'vs-cpu': () => {
       choice.mode = 'cpu';
       show('level');
@@ -364,7 +427,13 @@ export function createMenus({
     resume,
     restart: () => startMatch(lastMatch),
     quit: goHome,
-    rematch: () => startMatch(lastMatch),
+    rematch: () => {
+      if (choice.mode === 'online') {
+        // (d'abord le message d'attente : si l'adversaire avait déjà accepté, le combat le remplace aussitôt)
+        onlineScreen('status', 'En attente de la réponse de ton adversaire…');
+        onlineRematch();
+      } else startMatch(lastMatch);
+    },
     'toggle-props': () => {
       propsSetting.setEnabled(!propsSetting.enabled);
       refreshPropsLabel();
@@ -374,6 +443,11 @@ export function createMenus({
       refreshSoundLabels();
     },
     'change-character': () => {
+      if (choice.mode === 'online') {
+        onlineReselect();
+        selectOnline();
+        return;
+      }
       inMatch = false;
       selecting = 'p1';
       history = ['title'];
@@ -411,8 +485,25 @@ export function createMenus({
     onPause();
   }
 
+  // Choix du perso en ligne
+  function selectOnline() {
+    choice.mode = 'online';
+    selecting = 'p1';
+    inMatch = false;
+    history = [];
+    show('select', { remember: false });
+    document.getElementById('select-title').textContent = 'Choisis ton combattant (en ligne)';
+  }
+
   // --- Clavier ---
   window.addEventListener('keydown', (e) => {
+    // On tape le code du salon : les touches servent à écrire, pas à naviguer.
+    if (e.target === codeInput) {
+      if (e.code === 'Enter') joinFromInput();
+      if (e.code === 'Escape') goHome();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (e.code === 'Escape') {
       if (current) back();
       else if (inMatch && canPause()) openPause();
@@ -441,6 +532,42 @@ export function createMenus({
       history = [];
       show('bracket', { remember: false });
     },
+    // --- En ligne (appelé par main.js) ---
+    onlineStatus(message) {
+      onlineScreen('status', message);
+    },
+    onlineWaiting(code, link) {
+      inviteLink = link;
+      document.getElementById('online-localhost-hint').hidden = !['localhost', '127.0.0.1'].includes(location.hostname);
+      document.getElementById('online-room-code').textContent = code;
+      onlineScreen('waiting');
+    },
+    onlineError(message) {
+      inMatch = false;
+      onlineScreen('status', message);
+    },
+    onlineConnected() {
+      selectOnline();
+    },
+    onlineSelect() {
+      selectOnline();
+    },
+    onlineOpponentPicked(name) {
+      if (current === 'online' && onlineEl.dataset.part === 'status') {
+        document.getElementById('online-status').textContent = `${name} est prêt. Lancement…`;
+      }
+    },
+    startOnline(settings) {
+      choice.mode = 'online';
+      startMatch(settings);
+    },
+    // Lien d'invitation ouvert : on rejoint directement le salon
+    openOnlineJoin(code) {
+      choice.mode = 'online';
+      onlineScreen('choose');
+      codeInput.value = code;
+      onlineJoin(code);
+    },
     showResult(title) {
       screens.result.querySelector('.result-title').textContent = title;
       history = [];
@@ -448,6 +575,10 @@ export function createMenus({
     },
     get open() {
       return current !== null;
+    },
+    // Met le jeu en pause (si un combat est en cours et qu'aucun menu n'est ouvert)
+    pause() {
+      if (inMatch && current === null && canPause()) openPause();
     },
   };
 }

@@ -9,6 +9,7 @@
   <body class="in-menu">
     <div id="game"></div>
     <div id="screen-flash"></div>
+    <div id="net-lag">Connexion lente…</div>
 
     <div id="hud">
       <div class="bars">
@@ -58,12 +59,12 @@
           <button type="button" data-action="tournament">Tournoi</button>
           <button type="button" data-action="training" class="secondary">Entraînement</button>
           <button type="button" data-action="versus">2 joueurs</button>
-          <button type="button" disabled class="secondary">En ligne <small>bientôt</small></button>
+          <button type="button" data-action="online">En ligne</button>
           <button type="button" data-action="howto" class="secondary">Comment jouer</button>
           <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
         </div>
         <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
-        <p class="version">v0.7</p>
+        <p class="version">v0.8</p>
       </div>
     </section>
 
@@ -139,6 +140,38 @@
           <button type="button" data-action="toggle-props" class="secondary props-toggle">Objets &amp; dangers : oui</button>
         </div>
         <button type="button" class="back">Retour</button>
+      </div>
+    </section>
+
+    <!-- En ligne : créer ou rejoindre un salon -->
+    <section id="screen-online" class="overlay screen" data-part="choose">
+      <div class="panel">
+        <h2>Jouer en ligne</h2>
+        <div class="online-part part-choose">
+          <p class="subtitle">Crée un salon et envoie le lien à un ami, ou rejoins le sien avec son code.</p>
+          <div class="choices column">
+            <button type="button" data-action="online-host">Créer un salon</button>
+          </div>
+          <div class="join-row">
+            <input id="online-code" type="text" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code du salon" />
+            <button type="button" data-action="online-join" class="secondary">Rejoindre</button>
+          </div>
+        </div>
+        <div class="online-part part-waiting">
+          <p class="subtitle">Ton salon est prêt ! Donne ce code à ton adversaire :</p>
+          <div class="room-code" id="online-room-code">-----</div>
+          <div class="choices row">
+            <button type="button" data-action="online-copy" class="secondary" id="online-copy">Copier le lien</button>
+            <button type="button" data-action="online-share" class="secondary" id="online-share">Partager</button>
+          </div>
+          <p class="subtitle waiting-dots">En attente d'un adversaire</p>
+          <p class="online-note" id="online-localhost-hint" hidden>Astuce : tu as ouvert le jeu avec « localhost ». Pour qu'un autre appareil puisse utiliser le lien, ouvre plutôt le jeu avec l'adresse « Network » (192.168…) — ou donne simplement le code.</p>
+        </div>
+        <div class="online-part part-status">
+          <p class="subtitle" id="online-status"></p>
+        </div>
+        <p class="online-note">La mise en relation passe par le service gratuit PeerJS. Ensuite, vos deux appareils se parlent directement.</p>
+        <button type="button" data-action="online-leave" class="back-link">Retour</button>
       </div>
     </section>
 

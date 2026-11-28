@@ -1,7 +1,7 @@
 {
   "name": "politobrawl",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -9,6 +9,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "peerjs": "^1.5.5",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -164,5 +164,13 @@ Chaque étape donne quelque chose de jouable à tester.
     sur l'écran des arènes. Les bonus remplacent les « armes » prévues au départ (plus simple à lire).
     `src/game/tournament.js` : tournoi à 8 (quarts Stagiaire → demies Député → finale Président), réessai après
     défaite, trophées mémorisés.
-12. **Multijoueur en ligne** : salon, lien d'invitation à partager, combat à distance.
+12. ✅ **Multijoueur en ligne** : salon, lien d'invitation à partager, combat à distance.
+    PeerJS (validé par l'utilisateur) : mise en relation par le service public PeerJS, puis connexion directe (WebRTC).
+    `src/net/online.js` : salon (code à 5 caractères, lien `?salon=CODE`). `src/net/sync.js` : « photos » du combat.
+    Modèle **hôte qui fait autorité** : l'hôte simule tout ; l'invité envoie ses commandes (60/s) et affiche les
+    photos reçues (~540 octets chacune) ; effets/sons/messages rejoués via des événements (`emit` / `replayEvent`
+    dans `main.js`). L'invité ressent le délai réseau sur ses propres actions (pas de prédiction).
+    Pas de pause en ligne ; revanche quand les deux acceptent ; départ détecté (« au revoir » + signe de vie / 6 s).
+    `loop.js` : horloge de secours (Web Worker) pour que l'hôte continue en arrière-plan (en ligne seulement) ;
+    en solo, quitter l'onglet met en pause. Testé avec deux onglets via le vrai service PeerJS.
 13. **Finitions** : mise en ligne, installable sur téléphone (PWA), options (volume, qualité graphique), avertissement satire.

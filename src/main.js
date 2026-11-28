@@ -35,6 +35,18 @@ import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { setupFullscreen } from './ui/fullscreen.js';
+import { randomArena } from './render/arenas.js';
+import { createOnline, normalizeCode } from './net/online.js';
+import {
+  serializeFighter,
+  applyFighter,
+  serializeProjectiles,
+  applyProjectiles,
+  serializeProps,
+  applyProps,
+  serializeInput,
+  parseInput,
+} from './net/sync.js';
 
 // Pas de menu « clic droit / appui long » sur le jeu.
 window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -122,14 +134,49 @@ const game = {
   arena: 'hemicycle',
   superUser: null, // qui lance son super (la caméra se rapproche de lui)
   koTarget: null, // qui vient d'être mis K.O. (la caméra le suit pendant le ralenti)
+  localSide: 0, // côté du joueur de cet appareil (en ligne, l'invité joue à droite = 1)
+};
+let nextProjectileId = 1;
+
+// --- En ligne : l'hôte enregistre tout ce qui doit être rejoué chez l'invité ---
+const netEvents = [];
+const isHost = () => game.mode === 'online' && online.role === 'host';
+const isGuest = () => game.mode === 'online' && online.role === 'guest';
+function emit(kind, data) {
+  if (isHost()) netEvents.push([kind, data]);
+}
+// Version « transportable » d'un événement de coup (sans références d'objets)
+function slimEvent(e) {
+  return { type: e.type, combo: e.combo, heavy: e.heavy, point: e.point, dir: e.dir };
+}
+
+// Affichage piloté par le match (chrono, manches, messages), recopié chez l'invité
+let lastEmittedTimer = null;
+const matchHud = {
+  setTimer(sec) {
+    hud.setTimer(sec);
+    if (sec !== lastEmittedTimer) {
+      lastEmittedTimer = sec;
+      emit('hud', ['setTimer', [sec]]);
+    }
+  },
+  setRounds(wins, toWin) {
+    hud.setRounds(wins, toWin);
+    emit('hud', ['setRounds', [wins, toWin]]);
+  },
+  showMessage(text, ms) {
+    hud.showMessage(text, ms);
+    emit('hud', ['showMessage', [text, ms]]);
+  },
 };
 
 // Ce qu'on surveille d'une frame à l'autre pour déclencher sons et poussière.
 const watch = fighters.map(() => ({ onGround: true, attack: null }));
 
 const match = createMatch({
-  hud,
+  hud: matchHud,
   onRoundStart() {
+    emit('roundStart', 0);
     resetFighter(player, SPAWNS[0]);
     resetFighter(rival, SPAWNS[1]);
     projectiles.length = 0;
@@ -142,6 +189,11 @@ const match = createMatch({
     game.koTarget = null;
   },
   onMatchOver(winner) {
+    if (game.mode === 'online') {
+      emit('matchOver', winner);
+      onlineMatchOver(winner);
+      return;
+    }
     if (game.mode === 'tournament') {
       sound.play(winner === 0 ? 'victory' : 'defeat');
       menus.tournamentMatchOver(winner === 0);
@@ -157,8 +209,18 @@ const match = createMatch({
     }
     menus.showResult(title);
   },
-  sfx: (name) => sound.play(name),
+  sfx: (name) => {
+    sound.play(name);
+    emit('sfx', name);
+  },
 });
+
+// Fin d'un match en ligne (chez l'hôte comme chez l'invité)
+function onlineMatchOver(winner) {
+  const won = winner === game.localSide;
+  sound.play(won ? 'victory' : 'defeat');
+  menus.showResult(winner === -1 ? 'MATCH NUL' : won ? 'VICTOIRE !' : 'DÉFAITE…');
+}
 
 const menus = createMenus({
   // Lance un match avec les réglages choisis dans les menus.
@@ -172,12 +234,18 @@ const menus = createMenus({
     playerView.setCharacter(c1);
     // Même perso des deux côtés (possible à 2 joueurs) : on fonce la couleur du joueur 2.
     rivalView.setCharacter(c2, { suitShift: c1.id === c2.id ? -0.12 : 0 });
-    playerView.setMarker(mode === 'versus' ? 0x3b6fd8 : null);
-    rivalView.setMarker(mode === 'versus' ? 0xd8343a : null);
+    const twoHumans = mode === 'versus' || mode === 'online';
+    playerView.setMarker(twoHumans ? 0x3b6fd8 : null);
+    rivalView.setMarker(twoHumans ? 0xd8343a : null);
     game.mode = mode;
+    game.localSide = mode === 'online' && online.role === 'guest' ? 1 : 0;
     controls.setMode(mode === 'versus' ? 'versus' : 'solo');
     document.body.classList.toggle('versus', mode === 'versus');
-    if (mode === 'versus') {
+    document.body.classList.toggle('online', mode === 'online');
+    if (mode === 'online') {
+      opponentBrain = null; // l'adversaire est un humain, à distance
+      hud.setNames(c1.name, c2.name, game.localSide === 0 ? ['TOI', 'EN LIGNE'] : ['EN LIGNE', 'TOI']);
+    } else if (mode === 'versus') {
       opponentBrain = null; // le joueur 2 est un humain
       hud.setNames(c1.name, c2.name, ['J1', 'J2']);
     } else if (mode === 'training') {
@@ -189,10 +257,22 @@ const menus = createMenus({
     }
     game.paused = false;
     game.inMatch = true;
-    match.restart();
+    if (isGuest()) {
+      // L'invité ne fait pas tourner le match : il affiche ce que l'hôte envoie.
+      resetFighter(player, SPAWNS[0]);
+      resetFighter(rival, SPAWNS[1]);
+      projectiles.length = 0;
+      snapshotQueue.length = 0;
+      lastSnapshotAt = performance.now();
+      Object.assign(match.state, { phase: 'intro', wins: [0, 0], round: 1 });
+    } else {
+      guestInputs.length = 0;
+      lastEmittedTimer = null;
+      match.restart();
+    }
   },
   onPause() {
-    game.paused = true;
+    if (game.mode !== 'online') game.paused = true; // en ligne, le combat continue
   },
   onResume() {
     game.paused = false;
@@ -201,7 +281,14 @@ const menus = createMenus({
     game.paused = false;
     game.inMatch = false;
     controls.setMode('solo');
-    document.body.classList.remove('versus');
+    document.body.classList.remove('versus', 'online');
+    lagBanner.classList.remove('show');
+    if (online.role) {
+      online.send({ t: 'bye' }); // on prévient l'autre joueur
+      online.close(); // quitter = quitter le salon
+    }
+    game.mode = 'cpu';
+    game.localSide = 0;
     match.stop();
     projectiles.length = 0;
     effects.clear();
@@ -225,6 +312,12 @@ const menus = createMenus({
   gamepadNames: () => controls.gamepadNames(),
   portraits: createPortraits(CHARACTERS),
   propsSetting,
+  // En ligne
+  onlineHost: () => hostRoom(),
+  onlineJoin: (code) => joinRoom(code),
+  onlinePick: (id) => onlinePick(id),
+  onlineRematch: () => onlineRematch(),
+  onlineReselect: () => onlineReselect(),
 });
 
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
@@ -234,8 +327,9 @@ window.addEventListener('keydown', (e) => {
 
 // Réaction à un coup : annonce, effets visuels, son, tremblement, vibration.
 function announce(event, attackerSide) {
+  emit('announce', [slimEvent(event), attackerSide]);
   const defenderSide = 1 - attackerSide;
-  const playerInvolved = attackerSide === 0 || defenderSide === 0;
+  const playerInvolved = attackerSide === game.localSide || defenderSide === game.localSide;
   const { point, dir } = event;
 
   // Contre : c'est le défenseur qui a riposté
@@ -301,6 +395,57 @@ function announce(event, attackerSide) {
   }
 }
 
+function teleportEffect({ from, to }) {
+  effects.play('slam', from.x, from.z, 0.7);
+  effects.play('superAura', to.x, to.z);
+  sound.play('whooshHeavy');
+}
+
+// Lancement d'un super : arrêt sur image + nom du super à l'écran
+function superStart(side) {
+  const f = fighters[side];
+  game.superUser = f;
+  document.body.classList.add('super-flash');
+  sound.play('super');
+  effects.play('superAura', f.pos.x, f.pos.z);
+  view.shake(0.15);
+  hud.showMessage(f.char.super.name.toUpperCase(), 1100);
+  hud.callout(side, 'SUPER !');
+}
+
+// Objets et dangers de l'arène : effets et sons. replay = rejoué chez l'invité.
+function handlePropEvent(e, replay = false) {
+  switch (e.type) {
+    case 'crateHit':
+      effects.play('land', e.x, e.z);
+      sound.play('armor');
+      break;
+    case 'crateBreak':
+      effects.play('slam', e.x, e.z, 0.9);
+      sound.play('guardbreak');
+      view.shake(0.12);
+      break;
+    case 'pickup':
+      effects.play('superAura', e.x, e.z);
+      sound.play('parry');
+      if (PICKUPS[e.kind]) hud.callout(e.fi === 1 ? 1 : 0, PICKUPS[e.kind].label);
+      break;
+    case 'hazardWarn':
+      sound.play('tick');
+      break;
+    case 'hazardImpact':
+      effects.play('slam', e.x, e.z, e.radius);
+      sound.play('slam');
+      view.shake(0.3);
+      break;
+    case 'hazardHit':
+      if (e.event?.point) effects.play('heavy', e.event.point, e.event.dir);
+      // (chez l'invité, l'annonce du K.O. arrive dans son propre message)
+      if (!replay && e.event?.type === 'ko') announce(e.event, 1 - e.fi);
+      break;
+  }
+}
+
 // Sons et poussière liés aux mouvements (coups qui partent, sauts, atterrissages...).
 function watchMovement(f, side) {
   const w = watch[side];
@@ -330,9 +475,8 @@ function watchMovement(f, side) {
 
   // Téléportation : nuage de poussière au départ et à l'arrivée
   if (f.teleported) {
-    effects.play('slam', f.teleported.from.x, f.teleported.from.z, 0.7);
-    effects.play('superAura', f.teleported.to.x, f.teleported.to.z);
-    sound.play('whooshHeavy');
+    teleportEffect(f.teleported);
+    emit('teleport', f.teleported);
     f.teleported = null;
   }
 
@@ -355,15 +499,30 @@ function watchMovement(f, side) {
 function update(dt) {
   // Toujours lire les commandes (pour vider les appuis et piloter les menus à la manette).
   const [p1Raw, p2Raw] = controls.read({ menuOpen: menus.open });
+  if (isGuest()) {
+    guestUpdate(p1Raw);
+    return;
+  }
+  simulate(dt, p1Raw, p2Raw);
+  if (isHost() && game.inMatch) sendSnapshot();
+}
+
+// Fait avancer le combat d'un pas (en solo, à 2, ou chez l'hôte en ligne).
+function simulate(dt, p1Raw, p2Raw) {
   if (game.paused) {
     fighters.forEach(freezeFighter);
     return;
   }
 
-  const fighting = match.fighting && !menus.open;
-  const playerInput = fighting ? p1Raw : NO_INPUT;
+  // En ligne, le combat continue même si un menu est ouvert (pas de pause à distance).
+  const fighting = match.fighting && (game.mode === 'online' || !menus.open);
+  const playerInput = fighting && !menus.open ? p1Raw : NO_INPUT;
   let rivalInput = NO_INPUT;
-  if (fighting) rivalInput = game.mode === 'versus' ? p2Raw : opponentBrain.think(rival, player, projectiles, props.state);
+  if (fighting) {
+    if (game.mode === 'versus') rivalInput = p2Raw;
+    else if (game.mode === 'online') rivalInput = takeGuestInput();
+    else rivalInput = opponentBrain.think(rival, player, projectiles, props.state);
+  }
 
   // Micro-pause à l'impact / arrêt sur image d'un super : tout est figé.
   // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
@@ -395,20 +554,20 @@ function update(dt) {
   fighters.forEach((f, side) => {
     // Ondes lancées ce tour-ci
     if (f.pendingProjectile) {
-      projectiles.push(...spawnProjectile(f, f.pendingProjectile, projectiles));
+      const specKey = f.attack?.name === 'super' ? 'super' : 'special';
+      for (const p of spawnProjectile(f, f.pendingProjectile, projectiles)) {
+        p.id = nextProjectileId++;
+        p.specKey = specKey;
+        projectiles.push(p);
+      }
       f.pendingProjectile = null;
     }
-    // Lancement d'un super : arrêt sur image + nom du super à l'écran
+    // Lancement d'un super
     if (f.superStarted) {
       f.superStarted = false;
       game.superFreeze = 32;
-      game.superUser = f;
-      document.body.classList.add('super-flash');
-      sound.play('super');
-      effects.play('superAura', f.pos.x, f.pos.z);
-      view.shake(0.15);
-      hud.showMessage(f.char.super.name.toUpperCase(), 1100);
-      hud.callout(side, 'SUPER !');
+      superStart(side);
+      emit('super', side);
     }
   });
 
@@ -424,39 +583,281 @@ function update(dt) {
     hitstop = Math.max(hitstop, event.hitstop);
   }
   // Objets et dangers de l'arène
-  for (const e of props.update(fighters, projectiles, fighting)) {
-    switch (e.type) {
-      case 'crateHit':
-        effects.play('land', e.x, e.z);
-        sound.play('armor');
-        break;
-      case 'crateBreak':
-        effects.play('slam', e.x, e.z, 0.9);
-        sound.play('guardbreak');
-        view.shake(0.12);
-        break;
-      case 'pickup':
-        effects.play('superAura', e.x, e.z);
-        sound.play('parry');
-        hud.callout(fighters.indexOf(e.fighter), PICKUPS[e.kind].label);
-        break;
-      case 'hazardWarn':
-        sound.play('tick');
-        break;
-      case 'hazardImpact':
-        effects.play('slam', e.x, e.z, e.radius);
-        sound.play('slam');
-        view.shake(0.3);
-        break;
-      case 'hazardHit':
-        effects.play('heavy', e.event.point, e.event.dir);
-        if (e.event.type === 'ko') announce(e.event, 1 - fighters.indexOf(e.fighter));
-        break;
-    }
+  for (const raw of props.update(fighters, projectiles, fighting)) {
+    const e = {
+      type: raw.type,
+      x: raw.x,
+      z: raw.z,
+      radius: raw.radius,
+      kind: raw.kind,
+      fi: raw.fighter ? fighters.indexOf(raw.fighter) : -1,
+      event: raw.event ? slimEvent(raw.event) : undefined,
+    };
+    handlePropEvent(e);
+    emit('prop', e);
   }
   game.hitstop = hitstop;
 
   match.update(player, rival);
+}
+
+// ===================== EN LIGNE =====================
+
+const snapshotQueue = []; // photos reçues de l'hôte (chez l'invité)
+const guestInputs = []; // commandes reçues de l'invité (chez l'hôte)
+let lastGuestInput = { ...NO_INPUT };
+let framesWithoutGuestInput = 0;
+let lastSnapshotAt = 0; // (chez l'invité) pour afficher « Connexion lente… »
+const lagBanner = document.getElementById('net-lag');
+const lobby = { myPick: null, theirPick: null, myRematch: false, theirRematch: false };
+
+// Chez l'hôte : commandes de l'invité pour ce pas de jeu.
+// (on additionne les appuis reçus, et on garde la dernière direction)
+function takeGuestInput() {
+  if (guestInputs.length === 0) {
+    // Plus de nouvelles de l'invité depuis 15 frames : on considère qu'il a tout lâché
+    // (sinon son perso continuerait de marcher tout seul).
+    if (++framesWithoutGuestInput > 15) lastGuestInput = { ...NO_INPUT };
+    return { ...lastGuestInput, jumpPressed: false, punchPressed: false, kickPressed: false, specialPressed: false, superPressed: false };
+  }
+  framesWithoutGuestInput = 0;
+  const merged = { ...guestInputs[guestInputs.length - 1] };
+  for (const i of guestInputs) {
+    for (const k of ['jumpPressed', 'punchPressed', 'kickPressed', 'specialPressed', 'superPressed']) merged[k] = merged[k] || i[k];
+  }
+  guestInputs.length = 0;
+  lastGuestInput = merged;
+  return merged;
+}
+
+// Chez l'hôte : envoie la photo du combat.
+function sendSnapshot() {
+  online.send({
+    t: 's',
+    f: fighters.map(serializeFighter),
+    p: serializeProjectiles(projectiles, fighters),
+    pr: serializeProps(props.state),
+    g: [game.hitstop, game.superFreeze, game.slowmo, fighters.indexOf(game.superUser), fighters.indexOf(game.koTarget)],
+    m: [match.state.phase, match.state.timer, match.state.round, match.state.wins],
+    ev: netEvents.splice(0),
+  });
+}
+
+const PHASES = new Set(['waiting', 'intro', 'fight', 'roundOver', 'matchOver']);
+const HUD_METHODS = new Set(['setTimer', 'setRounds', 'showMessage']);
+const EVENT_TYPES = new Set(['hit', 'block', 'parry', 'guardbreak', 'armor', 'ko', 'counter']);
+
+// Chez l'invité : envoie ses commandes, puis affiche les photos reçues.
+function guestUpdate(input) {
+  if (game.inMatch) online.send({ t: 'in', i: serializeInput(menus.open ? NO_INPUT : input) });
+  if (snapshotQueue.length) lastSnapshotAt = performance.now();
+  while (snapshotQueue.length) applySnapshot(snapshotQueue.shift());
+  // Rien reçu depuis 1 s pendant un combat : on prévient le joueur
+  const lagging = game.inMatch && !menus.open && performance.now() - lastSnapshotAt > 1000;
+  lagBanner.classList.toggle('show', lagging);
+}
+
+function applySnapshot(snap) {
+  if (!Array.isArray(snap.f) || snap.f.length !== 2) return;
+  applyFighter(player, snap.f[0]);
+  applyFighter(rival, snap.f[1]);
+  applyProjectiles(projectiles, snap.p, fighters);
+  applyProps(props.state, snap.pr);
+  if (Array.isArray(snap.g)) {
+    [game.hitstop, game.superFreeze, game.slowmo] = snap.g.map((v) => (Number.isFinite(v) ? v : 0));
+    game.superUser = fighters[snap.g[3]] ?? null;
+    game.koTarget = fighters[snap.g[4]] ?? null;
+    if (!game.superFreeze) document.body.classList.remove('super-flash');
+  }
+  if (Array.isArray(snap.m) && PHASES.has(snap.m[0])) {
+    match.state.phase = snap.m[0];
+    match.state.timer = Number(snap.m[1]) || 0;
+    match.state.round = Number(snap.m[2]) || 1;
+    if (Array.isArray(snap.m[3])) match.state.wins = snap.m[3].map((v) => Number(v) || 0);
+  }
+  fighters.forEach(watchMovement); // sons de pas, de saut, de coups...
+  for (const ev of Array.isArray(snap.ev) ? snap.ev : []) replayEvent(ev);
+}
+
+// Chez l'invité : rejoue un événement envoyé par l'hôte.
+function replayEvent([kind, data]) {
+  switch (kind) {
+    case 'announce': {
+      const [e, side] = data || [];
+      if (e && EVENT_TYPES.has(e.type) && (side === 0 || side === 1) && e.point && e.dir) announce(e, side);
+      break;
+    }
+    case 'hud': {
+      const [method, args] = data || [];
+      if (HUD_METHODS.has(method) && Array.isArray(args)) hud[method](...args);
+      break;
+    }
+    case 'sfx':
+      if (typeof data === 'string') sound.play(data);
+      break;
+    case 'super':
+      if (data === 0 || data === 1) superStart(data);
+      break;
+    case 'prop':
+      if (data && typeof data.type === 'string') handlePropEvent(data, true);
+      break;
+    case 'teleport':
+      if (data?.from && data?.to) teleportEffect(data);
+      break;
+    case 'roundStart':
+      effects.clear();
+      projectiles.length = 0;
+      break;
+    case 'matchOver':
+      if (data === -1 || data === 0 || data === 1) onlineMatchOver(data);
+      break;
+  }
+}
+
+// --- Salon ---
+const online = createOnline({
+  onConnected() {
+    lastHeard = performance.now();
+    Object.assign(lobby, { myPick: null, theirPick: null, myRematch: false, theirRematch: false });
+    game.mode = 'online';
+    menus.onlineConnected();
+  },
+  onMessage(m) {
+    if (!m || typeof m !== 'object') return;
+    lastHeard = performance.now();
+    switch (m.t) {
+      case 'bye': // l'autre joueur a fermé sa page ou quitté
+        opponentLeft();
+        break;
+      case 's': // photo du combat (chez l'invité)
+        if (online.role === 'guest') {
+          snapshotQueue.push(m);
+          if (snapshotQueue.length > 120) snapshotQueue.splice(0, snapshotQueue.length - 120);
+        }
+        break;
+      case 'in': // commandes de l'invité (chez l'hôte)
+        if (online.role === 'host') {
+          guestInputs.push(parseInput(m.i));
+          if (guestInputs.length > 30) guestInputs.shift();
+        }
+        break;
+      case 'pick': // l'adversaire a choisi son combattant
+        lobby.theirPick = getCharacter(m.id).id;
+        menus.onlineOpponentPicked(getCharacter(m.id).name);
+        maybeStartOnline();
+        break;
+      case 'start': // l'hôte lance le combat (chez l'invité)
+        if (online.role === 'guest') {
+          menus.startOnline({ mode: 'online', p1: getCharacter(m.p1).id, p2: getCharacter(m.p2).id, arena: randomArenaOr(m.arena) });
+        }
+        break;
+      case 'rematch':
+        lobby.theirRematch = true;
+        maybeRematch();
+        break;
+      case 'reselect':
+        Object.assign(lobby, { myPick: null, theirPick: null, myRematch: false, theirRematch: false });
+        menus.onlineSelect();
+        break;
+    }
+  },
+  onDisconnected() {
+    opponentLeft();
+  },
+  onError(message) {
+    menus.onlineError(message);
+  },
+});
+
+// --- Signes de vie : on s'envoie un petit message chaque seconde ---
+let lastHeard = 0;
+function opponentLeft() {
+  if (!online.role) return;
+  online.close();
+  stopOnlineMatch();
+  menus.onlineError('L’adversaire s’est déconnecté.');
+}
+setInterval(() => {
+  if (!online.connected) return;
+  online.send({ t: 'ping' });
+  // Plus de nouvelles depuis 6 s : l'autre est parti (page fermée, réseau coupé...)
+  if (performance.now() - lastHeard > 6000) opponentLeft();
+}, 1000);
+// En fermant la page, on prévient l'autre joueur tout de suite.
+window.addEventListener('pagehide', () => {
+  if (online.connected) online.send({ t: 'bye' });
+});
+
+function randomArenaOr(id) {
+  return ['hemicycle', 'plateau', 'marche'].includes(id) ? id : randomArena().id;
+}
+
+function stopOnlineMatch() {
+  game.inMatch = false;
+  lagBanner.classList.remove('show');
+  match.stop();
+  projectiles.length = 0;
+  props.clear();
+  document.body.classList.remove('super-flash');
+}
+
+function hostRoom() {
+  menus.onlineStatus('Création du salon…');
+  online
+    .host()
+    .then((code) => {
+      const link = `${location.origin}${location.pathname}?salon=${code}`;
+      menus.onlineWaiting(code, link);
+    })
+    .catch((err) => menus.onlineError(err.message));
+}
+
+function joinRoom(rawCode) {
+  const code = normalizeCode(rawCode);
+  if (code.length !== 5) {
+    menus.onlineError('Le code du salon fait 5 caractères.');
+    return;
+  }
+  menus.onlineStatus(`Connexion au salon ${code}…`);
+  online.join(code).catch((err) => menus.onlineError(err.message));
+}
+
+function onlinePick(id) {
+  lobby.myPick = getCharacter(id).id;
+  online.send({ t: 'pick', id: lobby.myPick });
+  maybeStartOnline();
+}
+
+// Chez l'hôte : quand les deux ont choisi, on lance le combat.
+function maybeStartOnline() {
+  if (online.role !== 'host' || !lobby.myPick || !lobby.theirPick) return;
+  const settings = { mode: 'online', p1: lobby.myPick, p2: lobby.theirPick, arena: randomArena().id };
+  Object.assign(lobby, { myRematch: false, theirRematch: false });
+  online.send({ t: 'start', ...settings });
+  menus.startOnline(settings);
+}
+
+function onlineRematch() {
+  lobby.myRematch = true;
+  online.send({ t: 'rematch' });
+  maybeRematch();
+}
+
+function maybeRematch() {
+  if (lobby.myRematch && lobby.theirRematch) maybeStartOnline();
+}
+
+function onlineReselect() {
+  Object.assign(lobby, { myPick: null, theirPick: null, myRematch: false, theirRematch: false });
+  online.send({ t: 'reselect' });
+  stopOnlineMatch();
+}
+
+// Lien d'invitation : ?salon=CODE dans l'adresse -> on rejoint directement.
+const invite = new URLSearchParams(location.search).get('salon');
+if (invite) {
+  history.replaceState(null, '', location.pathname); // (pour ne pas rejoindre à nouveau en rechargeant)
+  menus.openOnlineJoin(normalizeCode(invite));
 }
 
 let lastRender = performance.now();
@@ -497,11 +898,17 @@ function render(alpha) {
   propsView.update(props.state, now / 1000);
   hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
   fighters.forEach((f, side) => hud.setMeters(side, f.special, f.superMeter / METERS.superMax));
-  controls.setReady({ special: player.special >= 1, superReady: player.superMeter >= METERS.superMax });
+  const me = fighters[game.localSide];
+  controls.setReady({ special: me.special >= 1, superReady: me.superMeter >= METERS.superMax });
   view.render();
 }
 
-startLoop({ update, render });
+startLoop({ update, render, runWhenHidden: () => game.mode === 'online' && game.inMatch });
+
+// En solo / à 2 : quitter l'onglet (ou l'appli sur téléphone) met le jeu en pause.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.inMatch && game.mode !== 'online') menus.pause();
+});
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match, menus, sound, effects, view, controls, props };
+window.__game = { player, rival, game, match, menus, sound, effects, view, controls, props, online, net: { snapshotQueue, guestInputs, lobby } };
