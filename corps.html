@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Corps et démarches</title>
+    <style>
+      body { margin: 0; padding: 10px; background: #1d1424; color: #fff4e0; font: 14px system-ui, sans-serif; }
+      h1 { font-size: 18px; margin: 0 0 6px; }
+      h1 span { color: #ffcf3f; }
+      p { margin: 0 0 8px; color: #c9b8c9; }
+      button { font: inherit; color: #fff4e0; background: #3a2a40; border: 2px solid #000; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+      button.on { background: #ffcf3f; color: #1a1014; font-weight: 700; }
+      .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+      #view canvas { width: 100%; height: auto; display: block; border-radius: 10px; background: linear-gradient(#4a2a5a, #102a36); }
+      img { width: 100%; display: block; border-radius: 10px; margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <h1>Corps et <span>démarches</span></h1>
+    <p>Les 8 persos à la même échelle. Choisis ce qu'ils font :</p>
+    <div class="row" id="modes">
+      <button type="button" data-v="walk" class="on">Marche</button>
+      <button type="button" data-v="idle">Attente</button>
+      <button type="button" data-v="win">Victoire</button>
+      <button type="button" data-v="shadow">Silhouettes</button>
+    </div>
+    <div id="view"></div>
+    <img id="sheet" alt="Planche des corps et des démarches" />
+    <script type="module" src="/src/dev/corps.js"></script>
+  </body>
+</html>

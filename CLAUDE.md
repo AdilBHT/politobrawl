@@ -197,7 +197,11 @@ Chaque étape donne quelque chose de jouable à tester.
       Mesures : MediaPipe, sur l'ordinateur ; chaque visage est comparé à la **moyenne des 8 persos**
       (`dev/facePopulation.json`), car le visage moyen de MediaPipe est faussé. Les mesures gênées par un
       sourire sont ignorées. La couleur des yeux se choisit à l'œil (impossible à mesurer sur photo).
-    - 14b. **Corps et démarches**.
+    - ✅ **14b. Corps et démarches** : corps sculpté (`render/body.js`), posture, marche, geste d'attente
+      et pose de victoire (`render/motion.js`), réglages par perso dans `src/fighters/bodies.js`. Seul le dessin change :
+      zone de frappe, portée et vitesse restent les mêmes. Les jambes courtes s'étirent à l'impact du coup de pied,
+      pour paraître porter aussi loin. `corps.html` = les 8 côte à côte (`?planche=coups` pour les coups), planches dans
+      `photos/_corps.png` et `_coups.png`. Garder le réglage `sink` petit : sinon la tête monte et descend trop en marchant.
     - 14c. Alléger les figurines (environ 70 000 à 85 000 triangles contre 11 000 avant), tester sur un vrai téléphone.
     - 14d. Passer le jeu en style carnaval (combats, portraits, étoiles au-dessus de la tête…).
     - 14e. Arènes et interface assorties.

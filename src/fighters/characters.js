@@ -23,6 +23,7 @@
 import FACES from './faces.json';
 import { HAIRSTYLES } from './hairstyles.js';
 import { FACEMARKS } from './facemarks.js';
+import { BODIES } from './bodies.js';
 
 export const CHARACTERS = [
   {
@@ -553,10 +554,10 @@ export function lookWithFace(look, faceData = {}) {
 // Deux apparences bien séparées :
 //   look         : celle du jeu (style dessin animé). On n'y touche pas ici.
 //   carnivalLook : celle du style carnaval (ateliers, et plus tard le jeu) =
-//                  carnivalBase (tenue + coiffure + rides + sourcils + lunettes)
+//                  carnivalBase (tenue + corps et allure + coiffure + rides + sourcils + lunettes)
 //                  + visage et couleurs mesurés (faceData)
 for (const c of CHARACTERS) {
-  c.carnivalBase = { ...c.look, hairStyle: HAIRSTYLES[c.id], ...FACEMARKS[c.id] };
+  c.carnivalBase = { ...c.look, hairStyle: HAIRSTYLES[c.id], body: BODIES[c.id], ...FACEMARKS[c.id] };
   c.faceData = { ...(FACES[c.id] ?? {}) };
   c.carnivalLook = lookWithFace(c.carnivalBase, c.faceData);
 }

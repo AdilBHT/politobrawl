@@ -21,7 +21,8 @@ function atelierSave() {
       if (same(file, FACES_FILE) || same(file, POPULATION_FILE)) return [];
     },
     configureServer(server) {
-      // Planche de comparaison (compare.html) → photos/_compare.png (dossier ignoré par git)
+      // Planches (compare.html, corps.html) → photos/_compare.png, photos/_corps.png
+      // (dossier ignoré par git)
       server.middlewares.use('/__atelier/snapshot', async (req, res) => {
         try {
           if (req.method !== 'POST') throw new Error('POST seulement');
@@ -31,7 +32,9 @@ function atelierSave() {
           if (!m) throw new Error('image PNG attendue');
           const dir = fileURLToPath(new URL('./photos/', import.meta.url));
           fs.mkdirSync(dir, { recursive: true });
-          fs.writeFileSync(dir + '_compare.png', Buffer.from(m[1], 'base64'));
+          const name = new URL(req.url, 'http://localhost').searchParams.get('nom') ?? 'compare';
+          if (!/^[a-z]{2,20}$/.test(name)) throw new Error('nom invalide');
+          fs.writeFileSync(`${dir}_${name}.png`, Buffer.from(m[1], 'base64'));
           res.end('{"ok":true}');
         } catch (e) {
           res.statusCode = 400;

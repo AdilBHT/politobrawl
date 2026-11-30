@@ -14,6 +14,8 @@ import { papierMaterial, papierOutlineMaterial } from './papier.js';
 import { buildCarnivalHead, HEAD_R } from './head.js';
 import { buildSculptedHair } from './hair.js';
 import { buildGlasses } from './glasses.js';
+import { buildCarnivalBody } from './body.js';
+import { createMotion, poseBody, poseVictory } from './motion.js';
 
 const HIP_Y = 0.74; // hauteur du bassin
 const CARNIVAL_HEAD_SCALE = 1.3; // les grosses têtes de carnaval sont… grosses
@@ -246,30 +248,8 @@ function buildToonHead(head, look, mats) {
 }
 
 
-export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style = 'toon', exaggeration = 1 } = {}) {
-  buildingStyle = style;
-  const papier = style === 'papier';
-  const suitColor = new THREE.Color(look.suit).offsetHSL(0, 0, suitShift);
-  const mat = papier ? (c, type = 'paper', extra) => papierMaterial(c, type, extra) : (c, _type, extra) => toonMaterial(c, extra);
-  const mats = {
-    skin: mat(look.skin, 'paper'),
-    suit: mat(suitColor, 'cloth'),
-    shirt: mat(look.shirt ?? 0xf4f4f0, 'cloth'),
-    tie: mat(look.tie ?? 0x222222, 'cloth'),
-    hair: mat(look.hairColor, 'hair'),
-    shoe: mat(0x1a1a1f, 'glossy'),
-    white: mat(papier ? 0xf4eee2 : 0xffffff, 'glossy'),
-    pupil: new THREE.MeshBasicMaterial({ color: look.eyes ?? 0x2a1d14 }),
-    dark: new THREE.MeshBasicMaterial({ color: 0x1a1214 }),
-    badge: mat(badgeColor, 'glossy'),
-    gold: mat(0xffd23f, 'glossy', { emissive: 0x553300 }),
-  };
-  if (papier) {
-    // Peau peinte : joues et nez rosés (couleurs posées sur la forme)
-    mats.skinPainted = papierMaterial(look.skin, 'paper', { vertexColors: true });
-    mats.dark = new THREE.MeshBasicMaterial({ color: 0x2a1418 });
-  }
-
+// Ancien corps « dessin animé » (le même pour tout le monde)
+function buildToonBody(look, mats) {
   const root = new THREE.Group(); // pieds au sol (y = 0)
 
   // Bassin et torse
@@ -312,42 +292,6 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style 
   const neck = new THREE.Group();
   neck.position.y = 0.66;
   torso.add(neck);
-  let head;
-  let face;
-  if (papier) {
-    // Grosse tête sculptée (voir head.js)
-    const built = buildCarnivalHead(look.face, mats, {
-      exaggeration,
-      eyeColor: look.eyes,
-      lines: look.lines,
-      brows: look.brows,
-    });
-    head = built.head;
-    face = built.face;
-    head.scale.setScalar(CARNIVAL_HEAD_SCALE);
-    head.position.y = 0.33 + HEAD_R * (CARNIVAL_HEAD_SCALE - 1) * 0.85;
-    neck.add(head);
-    if (look.hairStyle) {
-      // Coiffure sculptée, posée exactement sur ce crâne (voir hair.js)
-      const hair = buildSculptedHair(look.hairStyle, built.f, look.hairColor);
-      head.add(hair.mesh);
-      mats.hairSculpt = hair.material;
-      // Les cheveux longs couvrent les oreilles (sinon elles les traversent)
-      if (look.hairStyle.length) built.ears.forEach((ear) => (ear.visible = false));
-    } else {
-      // Ancienne coiffure (formes simples) : suit la largeur / hauteur du crâne
-      const hairGroup = new THREE.Group();
-      hairGroup.scale.set(1 + built.f.width * 0.09, 1 + built.f.height * 0.07, 0.97);
-      buildHair(hairGroup, look, mats.hair);
-      head.add(hairGroup);
-    }
-    if (look.glasses) head.add(buildGlasses(look.glasses, built));
-  } else {
-    head = new THREE.Group();
-    head.position.y = 0.33;
-    neck.add(head);
-    face = buildToonHead(head, look, mats);
-  }
 
   // Bras : épaule > haut du bras > coude > avant-bras > main
   const arms = [];
@@ -396,10 +340,90 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style 
     legs.push({ side, hip, knee });
   }
 
+  return { root, hips, torso, neck, arms, legs, phone, hipY: HIP_Y, legY: HIP_Y - 0.04, headScale: 1 };
+}
+
+export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style = 'toon', exaggeration = 1 } = {}) {
+  buildingStyle = style;
+  const papier = style === 'papier';
+  const suitColor = new THREE.Color(look.suit).offsetHSL(0, 0, suitShift);
+  const mat = papier ? (c, type = 'paper', extra) => papierMaterial(c, type, extra) : (c, _type, extra) => toonMaterial(c, extra);
+  const mats = {
+    skin: mat(look.skin, 'paper'),
+    suit: mat(suitColor, 'cloth'),
+    shirt: mat(look.shirt ?? 0xf4f4f0, 'cloth'),
+    tie: mat(look.tie ?? 0x222222, 'cloth'),
+    hair: mat(look.hairColor, 'hair'),
+    shoe: mat(0x1a1a1f, 'glossy'),
+    white: mat(papier ? 0xf4eee2 : 0xffffff, 'glossy'),
+    pupil: new THREE.MeshBasicMaterial({ color: look.eyes ?? 0x2a1d14 }),
+    dark: new THREE.MeshBasicMaterial({ color: 0x1a1214 }),
+    badge: mat(badgeColor, 'glossy'),
+    gold: mat(0xffd23f, 'glossy', { emissive: 0x553300 }),
+  };
+  if (papier) {
+    // Peau peinte : joues et nez rosés (couleurs posées sur la forme)
+    mats.skinPainted = papierMaterial(look.skin, 'paper', { vertexColors: true });
+    mats.dark = new THREE.MeshBasicMaterial({ color: 0x2a1418 });
+    // Pantalon un peu plus foncé que la veste, revers encore plus foncés
+    mats.trousers = papierMaterial(suitColor.clone().multiplyScalar(0.72), 'cloth');
+    mats.lapel = papierMaterial(suitColor.clone().multiplyScalar(0.5), 'cloth');
+  }
+
+  const carnival = papier && look.body;
+  const body = carnival ? buildCarnivalBody(look, mats, mesh) : buildToonBody(look, mats);
+  const { root, hips, torso, neck, arms, legs, phone } = body;
+
+  // Tête
+  let head;
+  let face;
+  if (papier) {
+    // Grosse tête sculptée (voir head.js)
+    const built = buildCarnivalHead(look.face, mats, {
+      exaggeration,
+      eyeColor: look.eyes,
+      lines: look.lines,
+      brows: look.brows,
+    });
+    head = built.head;
+    face = built.face;
+    const headScale = CARNIVAL_HEAD_SCALE * body.headScale;
+    head.scale.setScalar(headScale);
+    head.position.y = 0.33 + HEAD_R * (headScale - 1) * 0.85;
+    neck.add(head);
+    if (look.hairStyle) {
+      // Coiffure sculptée, posée exactement sur ce crâne (voir hair.js)
+      const hair = buildSculptedHair(look.hairStyle, built.f, look.hairColor);
+      head.add(hair.mesh);
+      mats.hairSculpt = hair.material;
+      // Les cheveux longs couvrent les oreilles (sinon elles les traversent)
+      if (look.hairStyle.length) built.ears.forEach((ear) => (ear.visible = false));
+    } else {
+      // Ancienne coiffure (formes simples) : suit la largeur / hauteur du crâne
+      const hairGroup = new THREE.Group();
+      hairGroup.scale.set(1 + built.f.width * 0.09, 1 + built.f.height * 0.07, 0.97);
+      buildHair(hairGroup, look, mats.hair);
+      head.add(hairGroup);
+    }
+    if (look.glasses) head.add(buildGlasses(look.glasses, built));
+  } else {
+    head = new THREE.Group();
+    head.position.y = 0.33;
+    neck.add(head);
+    face = buildToonHead(head, look, mats);
+  }
+
   root.scale.setScalar(0.92);
   buildingStyle = 'toon';
 
-  return { root, hips, torso, neck, head, arms, legs, face, phone, mats };
+  return {
+    root, hips, torso, neck, head, arms, legs, face, phone, mats,
+    hipY: body.hipY,
+    legY: body.legY,
+    legSize: body.legSize,
+    // Allure propre au perso (style carnaval) ; null = animations communes
+    motion: carnival ? createMotion(look.body) : null,
+  };
 }
 
 // --- Poses ------------------------------------------------------------------
@@ -415,38 +439,44 @@ export function poseFigure(fig, f, ctx) {
   const t = ctx.t;
   const speed = Math.hypot(f.vel.x, f.vel.z);
 
-  // --- Pose de base : garde de boxeur, respiration ---
-  const breathe = Math.sin(t * 3) * 0.04;
-  for (const a of arms) {
-    a.shoulder.rotation.set(-0.9 + breathe, 0, a.side * -0.15);
-    a.elbow.rotation.set(-1.7, 0, 0);
-    a.hand.scale.setScalar(1);
-  }
-  for (const l of legs) {
-    l.hip.rotation.set(0, 0, l.side * 0.07);
-    l.knee.rotation.set(0.12, 0, 0);
-  }
-  torso.rotation.set(0, 0, 0);
-  neck.rotation.set(0, 0, 0);
-  fig.hips.position.y = HIP_Y - 0.03 + breathe * 0.2;
   phone.visible = false;
   fig.mats.skin.emissive?.set(0x000000);
 
   // Expression de base
   let mood = 'neutral';
 
-  // --- Course ---
-  if (f.state === 'free' && f.onGround && speed > 0.5) {
-    const s = Math.min(1, speed / 7);
-    const p = ctx.runPhase;
-    LL.hip.rotation.x = Math.sin(p) * 0.8 * s;
-    RL.hip.rotation.x = -Math.sin(p) * 0.8 * s;
-    LL.knee.rotation.x = Math.max(0, Math.sin(p + 1.4)) * 1.2 * s + 0.1;
-    RL.knee.rotation.x = Math.max(0, -Math.sin(p + 1.4)) * 1.2 * s + 0.1;
-    L.shoulder.rotation.x = -0.9 - Math.sin(p) * 0.5 * s;
-    R.shoulder.rotation.x = -0.9 + Math.sin(p) * 0.5 * s;
-    fig.hips.position.y = HIP_Y - 0.03 + Math.abs(Math.cos(p)) * 0.05 * s;
-    torso.rotation.y = Math.sin(p) * 0.15 * s;
+  if (fig.motion) {
+    // Posture, marche et attente propres au perso (voir motion.js)
+    poseBody(fig, f, ctx);
+  } else {
+    // --- Pose de base : garde de boxeur, respiration ---
+    const breathe = Math.sin(t * 3) * 0.04;
+    for (const a of arms) {
+      a.shoulder.rotation.set(-0.9 + breathe, 0, a.side * -0.15);
+      a.elbow.rotation.set(-1.7, 0, 0);
+      a.hand.scale.setScalar(1);
+    }
+    for (const l of legs) {
+      l.hip.rotation.set(0, 0, l.side * 0.07);
+      l.knee.rotation.set(0.12, 0, 0);
+    }
+    torso.rotation.set(0, 0, 0);
+    neck.rotation.set(0, 0, 0);
+    fig.hips.position.y = HIP_Y - 0.03 + breathe * 0.2;
+
+    // --- Course ---
+    if (f.state === 'free' && f.onGround && speed > 0.5) {
+      const s = Math.min(1, speed / 7);
+      const p = ctx.runPhase;
+      LL.hip.rotation.x = Math.sin(p) * 0.8 * s;
+      RL.hip.rotation.x = -Math.sin(p) * 0.8 * s;
+      LL.knee.rotation.x = Math.max(0, Math.sin(p + 1.4)) * 1.2 * s + 0.1;
+      RL.knee.rotation.x = Math.max(0, -Math.sin(p + 1.4)) * 1.2 * s + 0.1;
+      L.shoulder.rotation.x = -0.9 - Math.sin(p) * 0.5 * s;
+      R.shoulder.rotation.x = -0.9 + Math.sin(p) * 0.5 * s;
+      fig.hips.position.y = HIP_Y - 0.03 + Math.abs(Math.cos(p)) * 0.05 * s;
+      torso.rotation.y = Math.sin(p) * 0.15 * s;
+    }
   }
 
   // --- En l'air ---
@@ -491,6 +521,7 @@ export function poseFigure(fig, f, ctx) {
       case 'kick':
         RL.hip.rotation.x = -1.5 * e;
         RL.knee.rotation.x = lerp(0.9, 0.1, e);
+        if (fig.motion) RL.hip.scale.setScalar(lerp(1, fig.legSize.kickStretch, e));
         LL.knee.rotation.x = 0.3;
         torso.rotation.x = 0.0;
         for (const a of arms) a.shoulder.rotation.z = a.side * 0.6 * e;
@@ -664,7 +695,9 @@ export function poseFigure(fig, f, ctx) {
   }
 
   // --- Victoire ---
-  if (ctx.celebrate) {
+  if (ctx.celebrate && fig.motion) {
+    mood = poseVictory(fig, t);
+  } else if (ctx.celebrate) {
     const bounce = Math.sin(t * 10);
     for (const a of arms) {
       a.shoulder.rotation.set(-2.9 + (a.side === 1 ? bounce : -bounce) * 0.15, 0, a.side * 0.35);

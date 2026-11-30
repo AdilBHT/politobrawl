@@ -56,7 +56,7 @@ export const HAIRSTYLES = {
     front: 0.5, side: 0.05, nape: -0.3,
     top: 0.045, sides: 0.042, back: 0.045,
     partX: -0.28, sweep: 0.4, fringe: 0.05, fringeSide: 0.9, fringeVol: 0.022,
-    length: 0.58, cut: 0.0, bulge: 0.025, flare: 0.03, waves: 0.014,
+    length: 0.46, cut: 0.0, bulge: 0, flare: 0.0, waves: 0.012,
     grooves: 0.007, grooveFreq: 18,
   },
 };
