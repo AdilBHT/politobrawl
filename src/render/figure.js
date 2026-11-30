@@ -10,12 +10,23 @@
 
 import * as THREE from 'three';
 import { toonMaterial, addOutline } from './toon.js';
+import { papierMaterial, papierOutlineMaterial } from './papier.js';
+import { buildCarnivalHead, HEAD_R } from './head.js';
+import { buildSculptedHair } from './hair.js';
+import { buildGlasses } from './glasses.js';
 
 const HIP_Y = 0.74; // hauteur du bassin
+const CARNIVAL_HEAD_SCALE = 1.3; // les grosses têtes de carnaval sont… grosses
+
+// Style en cours de construction ('toon' = dessin animé, 'papier' = carnaval)
+let buildingStyle = 'toon';
 
 function mesh(geometry, material, { outline = 0, shadow = false } = {}) {
   const m = new THREE.Mesh(geometry, material);
-  if (outline) addOutline(m, outline);
+  if (outline) {
+    if (buildingStyle === 'papier') addOutline(m, outline * 0.6, papierOutlineMaterial);
+    else addOutline(m, outline);
+  }
   m.castShadow = shadow;
   return m;
 }
@@ -165,67 +176,8 @@ function buildHair(head, look, mat) {
 
 // --- Construction -------------------------------------------------------------
 
-export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0 } = {}) {
-  const suitColor = new THREE.Color(look.suit).offsetHSL(0, 0, suitShift);
-  const mats = {
-    skin: toonMaterial(look.skin),
-    suit: toonMaterial(suitColor),
-    shirt: toonMaterial(look.shirt ?? 0xf4f4f0),
-    tie: toonMaterial(look.tie ?? 0x222222),
-    hair: toonMaterial(look.hairColor),
-    shoe: toonMaterial(0x1a1a1f),
-    white: toonMaterial(0xffffff),
-    pupil: new THREE.MeshBasicMaterial({ color: look.eyes ?? 0x2a1d14 }),
-    dark: new THREE.MeshBasicMaterial({ color: 0x1a1214 }),
-    badge: toonMaterial(badgeColor),
-    gold: toonMaterial(0xffd23f, { emissive: 0x553300 }),
-  };
-
-  const root = new THREE.Group(); // pieds au sol (y = 0)
-
-  // Bassin et torse
-  const hips = new THREE.Group();
-  hips.position.y = HIP_Y;
-  root.add(hips);
-  hips.add(mesh(new THREE.BoxGeometry(0.46, 0.2, 0.28), mats.suit, { outline: 0.02, shadow: true }));
-
-  const torso = new THREE.Group();
-  hips.add(torso);
-  const chest = mesh(new THREE.CapsuleGeometry(0.27, 0.3, 6, 14), mats.suit, { outline: 0.025, shadow: true });
-  chest.scale.set(1.25, 1, 0.85);
-  chest.position.y = 0.33;
-  torso.add(chest);
-  // Chemise (col en V blanc) et cravate
-  const vShape = new THREE.Shape();
-  vShape.moveTo(-0.11, 0.13);
-  vShape.lineTo(0.11, 0.13);
-  vShape.lineTo(0, -0.17);
-  vShape.closePath();
-  const shirt = mesh(new THREE.ShapeGeometry(vShape), mats.shirt);
-  shirt.position.set(0, 0.47, 0.235);
-  shirt.rotation.x = -0.12;
-  torso.add(shirt);
-  if (look.tie) {
-    const tie = mesh(new THREE.BoxGeometry(0.06, 0.24, 0.02), mats.tie);
-    tie.position.set(0, 0.45, 0.245);
-    tie.rotation.x = -0.12;
-    torso.add(tie);
-    const knot = mesh(new THREE.SphereGeometry(0.045, 8, 6), mats.tie);
-    knot.position.set(0, 0.57, 0.225);
-    torso.add(knot);
-  }
-  // Petit badge à la couleur du perso (aide à le repérer)
-  const badge = mesh(new THREE.SphereGeometry(0.04, 10, 8), mats.badge);
-  badge.position.set(0.17, 0.53, 0.2);
-  torso.add(badge);
-
-  // Cou et tête
-  const neck = new THREE.Group();
-  neck.position.y = 0.66;
-  torso.add(neck);
-  const head = new THREE.Group();
-  head.position.y = 0.33;
-  neck.add(head);
+// Ancienne tête « dessin animé » (une boule + des formes simples)
+function buildToonHead(head, look, mats) {
   head.add(mesh(new THREE.SphereGeometry(0.36, 28, 20), mats.skin, { outline: 0.025, shadow: true }));
   for (const side of [-1, 1]) {
     const ear = mesh(new THREE.SphereGeometry(0.07, 10, 8), mats.skin, { outline: 0.012 });
@@ -290,6 +242,112 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0 } = {})
   smile.position.set(0, -0.11, 0.33);
   head.add(smile);
   Object.assign(face, { mouthLine, mouthOpen, smile });
+  return face;
+}
+
+
+export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style = 'toon', exaggeration = 1 } = {}) {
+  buildingStyle = style;
+  const papier = style === 'papier';
+  const suitColor = new THREE.Color(look.suit).offsetHSL(0, 0, suitShift);
+  const mat = papier ? (c, type = 'paper', extra) => papierMaterial(c, type, extra) : (c, _type, extra) => toonMaterial(c, extra);
+  const mats = {
+    skin: mat(look.skin, 'paper'),
+    suit: mat(suitColor, 'cloth'),
+    shirt: mat(look.shirt ?? 0xf4f4f0, 'cloth'),
+    tie: mat(look.tie ?? 0x222222, 'cloth'),
+    hair: mat(look.hairColor, 'hair'),
+    shoe: mat(0x1a1a1f, 'glossy'),
+    white: mat(papier ? 0xf4eee2 : 0xffffff, 'glossy'),
+    pupil: new THREE.MeshBasicMaterial({ color: look.eyes ?? 0x2a1d14 }),
+    dark: new THREE.MeshBasicMaterial({ color: 0x1a1214 }),
+    badge: mat(badgeColor, 'glossy'),
+    gold: mat(0xffd23f, 'glossy', { emissive: 0x553300 }),
+  };
+  if (papier) {
+    // Peau peinte : joues et nez rosés (couleurs posées sur la forme)
+    mats.skinPainted = papierMaterial(look.skin, 'paper', { vertexColors: true });
+    mats.dark = new THREE.MeshBasicMaterial({ color: 0x2a1418 });
+  }
+
+  const root = new THREE.Group(); // pieds au sol (y = 0)
+
+  // Bassin et torse
+  const hips = new THREE.Group();
+  hips.position.y = HIP_Y;
+  root.add(hips);
+  hips.add(mesh(new THREE.BoxGeometry(0.46, 0.2, 0.28), mats.suit, { outline: 0.02, shadow: true }));
+
+  const torso = new THREE.Group();
+  hips.add(torso);
+  const chest = mesh(new THREE.CapsuleGeometry(0.27, 0.3, 6, 14), mats.suit, { outline: 0.025, shadow: true });
+  chest.scale.set(1.25, 1, 0.85);
+  chest.position.y = 0.33;
+  torso.add(chest);
+  // Chemise (col en V blanc) et cravate
+  const vShape = new THREE.Shape();
+  vShape.moveTo(-0.11, 0.13);
+  vShape.lineTo(0.11, 0.13);
+  vShape.lineTo(0, -0.17);
+  vShape.closePath();
+  const shirt = mesh(new THREE.ShapeGeometry(vShape), mats.shirt);
+  shirt.position.set(0, 0.47, 0.235);
+  shirt.rotation.x = -0.12;
+  torso.add(shirt);
+  if (look.tie) {
+    const tie = mesh(new THREE.BoxGeometry(0.06, 0.24, 0.02), mats.tie);
+    tie.position.set(0, 0.45, 0.245);
+    tie.rotation.x = -0.12;
+    torso.add(tie);
+    const knot = mesh(new THREE.SphereGeometry(0.045, 8, 6), mats.tie);
+    knot.position.set(0, 0.57, 0.225);
+    torso.add(knot);
+  }
+  // Petit badge à la couleur du perso (aide à le repérer)
+  const badge = mesh(new THREE.SphereGeometry(0.04, 10, 8), mats.badge);
+  badge.position.set(0.17, 0.53, 0.2);
+  torso.add(badge);
+
+  // Cou et tête
+  const neck = new THREE.Group();
+  neck.position.y = 0.66;
+  torso.add(neck);
+  let head;
+  let face;
+  if (papier) {
+    // Grosse tête sculptée (voir head.js)
+    const built = buildCarnivalHead(look.face, mats, {
+      exaggeration,
+      eyeColor: look.eyes,
+      lines: look.lines,
+      brows: look.brows,
+    });
+    head = built.head;
+    face = built.face;
+    head.scale.setScalar(CARNIVAL_HEAD_SCALE);
+    head.position.y = 0.33 + HEAD_R * (CARNIVAL_HEAD_SCALE - 1) * 0.85;
+    neck.add(head);
+    if (look.hairStyle) {
+      // Coiffure sculptée, posée exactement sur ce crâne (voir hair.js)
+      const hair = buildSculptedHair(look.hairStyle, built.f, look.hairColor);
+      head.add(hair.mesh);
+      mats.hairSculpt = hair.material;
+      // Les cheveux longs couvrent les oreilles (sinon elles les traversent)
+      if (look.hairStyle.length) built.ears.forEach((ear) => (ear.visible = false));
+    } else {
+      // Ancienne coiffure (formes simples) : suit la largeur / hauteur du crâne
+      const hairGroup = new THREE.Group();
+      hairGroup.scale.set(1 + built.f.width * 0.09, 1 + built.f.height * 0.07, 0.97);
+      buildHair(hairGroup, look, mats.hair);
+      head.add(hairGroup);
+    }
+    if (look.glasses) head.add(buildGlasses(look.glasses, built));
+  } else {
+    head = new THREE.Group();
+    head.position.y = 0.33;
+    neck.add(head);
+    face = buildToonHead(head, look, mats);
+  }
 
   // Bras : épaule > haut du bras > coude > avant-bras > main
   const arms = [];
@@ -339,6 +397,7 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0 } = {})
   }
 
   root.scale.setScalar(0.92);
+  buildingStyle = 'toon';
 
   return { root, hips, torso, neck, head, arms, legs, face, phone, mats };
 }
@@ -619,7 +678,7 @@ export function poseFigure(fig, f, ctx) {
 }
 
 // Expressions du visage
-function setMood(face, mood, t) {
+export function setMood(face, mood, t) {
   const { brows, xEyes, eyes, pupils, mouthLine, mouthOpen, smile } = face;
   let browAngle = 0; // > 0 : air fâché (sourcils froncés)
   let browY = 0.19;
@@ -667,9 +726,37 @@ function setMood(face, mood, t) {
   }
   brows.forEach((b, i) => {
     const side = i === 0 ? -1 : 1;
+    // Tête de carnaval : le sourcil se remodèle pour épouser la peau
+    if (b.userData.setPose) {
+      b.userData.setPose(browAngle, browY - 0.19);
+      return;
+    }
     b.rotation.z = side * browAngle;
     b.position.y = browY;
   });
+  // Rides d'expression (tête de carnaval) : front plissé, rides du lion
+  face.setWrinkles?.(mood);
+  // Paupières (tête de carnaval) : plus ou moins fermées selon l'humeur, clignement
+  if (face.lids) {
+    const upMood = { angry: 0.22, focus: 0.18, shout: -0.05, hurt: -0.2, dizzy: 0.35, smug: 0.3, happy: 0.05 }[mood] ?? 0;
+    const lowMood = { angry: 0.3, focus: 0.3, shout: 0.05, hurt: 0, dizzy: 0.2, smug: 0.45, happy: 0.6 }[mood] ?? 0;
+    const blink = t % 4.3 < 0.12 ? 1 : 0;
+    face.lids.forEach((lid, i) => {
+      const side = i === 0 ? -1 : 1;
+      const up = Math.min(1, lid.userData.base + upMood);
+      lid.userData.setClose(up + blink);
+      // L'œil garde toujours une ouverture minimale (sauf clignement) : si la paupière
+      // du haut descend, celle du bas remonte moins. Les chiffres viennent de la taille
+      // des paupières dans head.js (lidGeometry).
+      const lower = face.lowerLids[i];
+      const lowMax = Math.max(0, (0.64 - 0.15 - 0.44 * up) / 0.32);
+      lower.userData.setClose(Math.min(lowMax, lower.userData.base + lowMood) + blink * 0.3);
+      lower.visible = !ko;
+      lid.rotation.set(0, 0, side * browAngle * 0.5);
+      lid.visible = !ko;
+    });
+    eyes.forEach((e) => e.userData.glint && (e.userData.glint.visible = !ko));
+  }
   eyes.forEach((e) => (e.visible = !ko));
   xEyes.forEach((x) => (x.visible = ko));
   pupils.forEach((p, i) => {
@@ -677,6 +764,12 @@ function setMood(face, mood, t) {
     // Yeux qui tournent quand il est étourdi
     p.position.x = mood === 'dizzy' ? Math.cos(t * 8 + i * Math.PI) * 0.02 : 0;
     p.position.y = mood === 'dizzy' ? Math.sin(t * 8 + i * Math.PI) * 0.02 : 0;
+    // Tête de carnaval : petits mouvements du regard (le regard paraît vivant)
+    if (face.lids && mood !== 'dizzy') {
+      const k = Math.floor(t / 1.7);
+      p.position.x = (((Math.sin(k * 12.9898) * 43758.5453) % 1) - 0.0) * 0.012;
+      p.position.y = ((Math.sin(k * 78.233) * 12543.123) % 1) * 0.006;
+    }
   });
   mouthLine.visible = mouth === 'line';
   mouthOpen.visible = mouth === 'open';

@@ -127,7 +127,7 @@ export function createFighterView(scene) {
       }
       fig = buildFigure(char.look, { badgeColor: char.color, suitShift });
       body.add(fig.root);
-      flashMats = [fig.mats.skin, fig.mats.suit, fig.mats.shirt, fig.mats.hair];
+      flashMats = [fig.mats.skin, fig.mats.skinPainted, fig.mats.suit, fig.mats.shirt, fig.mats.hair, fig.mats.hairSculpt].filter(Boolean);
     },
     // Couleur de l'anneau sous les pieds, ou null pour le cacher.
     setMarker(hex) {

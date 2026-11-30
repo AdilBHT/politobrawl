@@ -20,6 +20,10 @@
 //   invulnStartup: invincible pendant la préparation (supers)
 //   aiRange      : [min, max] distance où l'ordi aime utiliser ce coup
 
+import FACES from './faces.json';
+import { HAIRSTYLES } from './hairstyles.js';
+import { FACEMARKS } from './facemarks.js';
+
 export const CHARACTERS = [
   {
     id: 'macron',
@@ -533,6 +537,28 @@ const DEFAULT_PASSIVE = {
 for (const c of CHARACTERS) {
   c.stats = { ...DEFAULT_STATS, ...c.stats };
   c.passive = { ...DEFAULT_PASSIVE, ...c.passive };
+}
+
+// Visages des caricatures, dans faces.json : réglages du visage (0 = visage moyen)
+// + couleurs mesurées (skinColor, hairColor, eyeColor). Ce fichier est rempli par
+// l'atelier caricature (caricature.html) à partir de photos.
+export function lookWithFace(look, faceData = {}) {
+  const { skinColor, hairColor, eyeColor, ...face } = faceData;
+  const out = { ...look, face };
+  if (Number.isFinite(skinColor)) out.skin = skinColor;
+  if (Number.isFinite(hairColor)) out.hairColor = hairColor;
+  if (Number.isFinite(eyeColor)) out.eyes = eyeColor;
+  return out;
+}
+// Deux apparences bien séparées :
+//   look         : celle du jeu (style dessin animé). On n'y touche pas ici.
+//   carnivalLook : celle du style carnaval (ateliers, et plus tard le jeu) =
+//                  carnivalBase (tenue + coiffure + rides + sourcils + lunettes)
+//                  + visage et couleurs mesurés (faceData)
+for (const c of CHARACTERS) {
+  c.carnivalBase = { ...c.look, hairStyle: HAIRSTYLES[c.id], ...FACEMARKS[c.id] };
+  c.faceData = { ...(FACES[c.id] ?? {}) };
+  c.carnivalLook = lookWithFace(c.carnivalBase, c.faceData);
 }
 
 export function getCharacter(id) {

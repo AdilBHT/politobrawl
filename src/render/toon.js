@@ -26,8 +26,8 @@ export function toonMaterial(color, extra = {}) {
 const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0x15121a, side: THREE.BackSide });
 
 // Ajoute un contour noir à une forme (épaisseur en mètres).
-export function addOutline(mesh, thickness = 0.025) {
-  const outline = new THREE.Mesh(mesh.geometry, outlineMaterial);
+export function addOutline(mesh, thickness = 0.025, material = outlineMaterial) {
+  const outline = new THREE.Mesh(mesh.geometry, material);
   // On grossit la copie de « thickness » dans chaque direction.
   mesh.geometry.computeBoundingBox();
   const size = new THREE.Vector3();

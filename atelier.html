@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Atelier Politobrawl</title>
+    <style>
+      :root {
+        --bg1: #3a1d4a;
+        --bg2: #0f2c3a;
+        --panel: rgba(20, 12, 24, 0.82);
+        --ink: #fff4e0;
+        --accent: #ffcf3f;
+        --accent2: #ff5a7a;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body {
+        background: radial-gradient(ellipse at 50% 30%, var(--bg1), var(--bg2));
+        color: var(--ink);
+        font: 14px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      #view { position: fixed; inset: 0; }
+      #panel {
+        position: fixed; top: 10px; left: 10px; width: 290px; max-height: calc(100% - 20px); overflow: auto;
+        background: var(--panel); border: 2px solid #000; border-radius: 12px; padding: 10px 12px;
+        box-shadow: 4px 4px 0 #000;
+      }
+      #panel h1 { margin: 0 0 6px; font-size: 17px; letter-spacing: 0.02em; }
+      #panel h1 span { color: var(--accent); }
+      #panel.closed .body { display: none; }
+      #toggle { float: right; background: none; border: 0; color: var(--ink); font-size: 16px; cursor: pointer; }
+      .row { margin: 8px 0; }
+      .row > label { display: block; font-size: 12px; opacity: 0.75; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.05em; }
+      .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+      .chips button, select {
+        font: inherit; color: var(--ink); background: #2a1d30; border: 2px solid #000; border-radius: 8px;
+        padding: 4px 8px; cursor: pointer;
+      }
+      .chips button.on { background: var(--accent); color: #1a1014; font-weight: 700; }
+      select { width: 48%; }
+      input[type='range'] { width: 100%; accent-color: var(--accent); }
+      .val { float: right; color: var(--accent); font-weight: 700; }
+      .note { font-size: 12px; opacity: 0.7; margin: 8px 0 0; }
+      @media (max-width: 700px), (max-height: 500px) {
+        #panel { width: 230px; font-size: 13px; padding: 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <div id="panel">
+      <button id="toggle" type="button" aria-label="Replier">▾</button>
+      <h1>Atelier <span>Carnaval</span></h1>
+      <div class="body">
+        <div class="row">
+          <label>Personnages</label>
+          <select id="left"></select> <select id="right"></select>
+        </div>
+        <div class="row">
+          <label>Style</label>
+          <div class="chips" id="style">
+            <button type="button" data-v="papier" class="on">Papier mâché</button>
+            <button type="button" data-v="toon">Ancien</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>Exagération <span class="val" id="exa-val">×1.0</span></label>
+          <input type="range" id="exa" min="0" max="2.5" step="0.1" value="1" />
+        </div>
+        <div class="row">
+          <label>Expression</label>
+          <div class="chips" id="mood">
+            <button type="button" data-v="auto" class="on">Auto</button>
+            <button type="button" data-v="neutral">Neutre</button>
+            <button type="button" data-v="angry">Colère</button>
+            <button type="button" data-v="shout">Cri</button>
+            <button type="button" data-v="smug">Fier</button>
+            <button type="button" data-v="happy">Content</button>
+            <button type="button" data-v="hurt">Aïe</button>
+            <button type="button" data-v="ko">K.O.</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>Pose</label>
+          <div class="chips" id="pose">
+            <button type="button" data-v="idle" class="on">Repos</button>
+            <button type="button" data-v="walk">Marche</button>
+            <button type="button" data-v="block">Garde</button>
+            <button type="button" data-v="punch">Poing</button>
+            <button type="button" data-v="win">Victoire</button>
+          </div>
+        </div>
+        <div class="row">
+          <label>Vue</label>
+          <div class="chips" id="cam">
+            <button type="button" data-v="face" class="on">Gros plan</button>
+            <button type="button" data-v="body">En pied</button>
+            <button type="button" data-v="game">Vue de jeu</button>
+          </div>
+        </div>
+        <p class="note">Glisse pour tourner autour, molette / pincer pour zoomer. Pour voir la caricature comme sur la planche, règle l'exagération sur ×1.5.</p>
+      </div>
+    </div>
+    <script type="module" src="/src/dev/atelier.js"></script>
+  </body>
+</html>

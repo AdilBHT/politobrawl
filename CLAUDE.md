@@ -18,6 +18,7 @@ ressenti des combats, **jamais** ses images, son nom, ses textes ou ses personna
 |---|---|
 | Vue | **3D** (arène 3D, caméra qui suit les deux combattants) |
 | Graphismes | **Figurines caricatures** façon dessin animé : grosse tête, petit corps, rendu « toon » (3 tons) + contour noir, visages expressifs. Tout est construit par le code (pas d'images ni de modèles externes). Objectif : que ça ne fasse **pas** « dessiné par l'IA ». |
+| Nouvelle DA (étape 14, en cours) | **Grosses têtes de carnaval en papier mâché**, gratuites et tout en code. Deux objectifs : reconnaître les persos tout de suite **et** avoir un style unique. Caricature « scientifique » : photo → mesures → exagération, **même règle pour tous**. Corps et démarches propres à chaque perso, mais **même zone de frappe pour tous** (l'équilibre ne change pas). |
 | Personnages | **Vrais noms** des personnalités politiques françaises (voir « Règles satire » ci-dessous) |
 | Modes | Solo contre l'ordi d'abord, puis 2 joueurs même écran, **multijoueur en ligne à la fin** |
 | Mobile | Obligatoire : joystick virtuel + boutons tactiles, mode paysage |
@@ -184,3 +185,20 @@ Chaque étape donne quelque chose de jouable à tester.
     Chaque `git push` sur `main` republie le jeu automatiquement (onglet *Actions* du dépôt, ~30 s).
     Les commits sont signés avec l'adresse anonyme GitHub (`87835893+AdilBHT@users.noreply.github.com`,
     réglée dans `git config user.email` du projet) : ne jamais remettre l'e-mail personnel.
+14. **Refonte visuelle « carnaval »** (en cours). Le jeu garde le style dessin animé jusqu'à la bascule (14d).
+    `look` = apparence du jeu, `carnivalLook` = apparence carnaval (construite en bas de `characters.js`).
+    Pages de création, seulement avec `npm run dev` (absentes du jeu publié) :
+    `atelier.html` (styles, expressions, poses), `caricature.html` (photo → visage),
+    `compare.html` (photo à côté de la caricature ; `?mood=angry` change l'expression ; image enregistrée
+    dans `photos/_compare.png`).
+    - ✅ **14a. Têtes** : matière (`render/papier.js`), tête sculptée (`head.js`), cheveux (`hair.js`), rides et
+      sourcils (`faceMarks.js`), lunettes (`glasses.js`). Données dans `src/fighters/` : `faces.json` (mesuré),
+      `hairstyles.js` et `facemarks.js` (réglés à l'œil).
+      Mesures : MediaPipe, sur l'ordinateur ; chaque visage est comparé à la **moyenne des 8 persos**
+      (`dev/facePopulation.json`), car le visage moyen de MediaPipe est faussé. Les mesures gênées par un
+      sourire sont ignorées. La couleur des yeux se choisit à l'œil (impossible à mesurer sur photo).
+    - 14b. **Corps et démarches**.
+    - 14c. Alléger les figurines (environ 70 000 à 85 000 triangles contre 11 000 avant), tester sur un vrai téléphone.
+    - 14d. Passer le jeu en style carnaval (combats, portraits, étoiles au-dessus de la tête…).
+    - 14e. Arènes et interface assorties.
+    **Photos** : dans `photos/`, ignoré par git. Ne jamais les publier (dépôt public). Licences libres seulement.

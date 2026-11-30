@@ -1,0 +1,199 @@
+{
+  "macron": {
+    "raw": {
+      "width": 0.86484,
+      "jaw": 0.82595,
+      "temples": 0.86071,
+      "pear": 0.95962,
+      "chin": 0.2258,
+      "forehead": 0.2059,
+      "noseLength": 0.28881,
+      "noseWidth": 0.30601,
+      "noseSize": 0.22883,
+      "noseTip": 0.04576,
+      "eyeGap": 0.21125,
+      "eyeSize": 0.19859,
+      "eyeHeight": 0.6763,
+      "eyeTilt": 0.05148,
+      "browHeight": 0.08995
+    },
+    "skip": [
+      "lids",
+      "mouthWidth",
+      "lips"
+    ],
+    "photos": 1
+  },
+  "lepen": {
+    "raw": {
+      "width": 0.83783,
+      "jaw": 0.82121,
+      "temples": 0.84306,
+      "pear": 0.97407,
+      "chin": 0.23944,
+      "forehead": 0.17407,
+      "noseLength": 0.30685,
+      "noseWidth": 0.29844,
+      "noseSize": 0.23564,
+      "noseTip": 0.04479,
+      "eyeGap": 0.26064,
+      "eyeSize": 0.19627,
+      "eyeHeight": 0.68409,
+      "eyeTilt": 0.08083,
+      "lids": 0.30624,
+      "browHeight": 0.12252,
+      "mouthWidth": 0.36022,
+      "lips": 0.06664
+    },
+    "skip": [],
+    "photos": 1
+  },
+  "melenchon": {
+    "raw": {
+      "width": 0.87573,
+      "jaw": 0.80579,
+      "temples": 0.84425,
+      "pear": 0.95444,
+      "chin": 0.22114,
+      "forehead": 0.21272,
+      "noseLength": 0.28886,
+      "noseWidth": 0.34026,
+      "noseSize": 0.23266,
+      "noseTip": 0.02658,
+      "eyeGap": 0.25596,
+      "eyeSize": 0.16853,
+      "eyeHeight": 0.68004,
+      "eyeTilt": 0.03642,
+      "browHeight": 0.09672
+    },
+    "skip": [
+      "lids",
+      "mouthWidth",
+      "lips"
+    ],
+    "photos": 1
+  },
+  "bardella": {
+    "raw": {
+      "width": 0.81311,
+      "jaw": 0.78375,
+      "temples": 0.87649,
+      "pear": 0.89419,
+      "chin": 0.19576,
+      "forehead": 0.21736,
+      "noseLength": 0.29965,
+      "noseWidth": 0.35879,
+      "noseSize": 0.25228,
+      "noseTip": 0.04009,
+      "eyeGap": 0.2534,
+      "eyeSize": 0.1921,
+      "eyeHeight": 0.64692,
+      "eyeTilt": 0.03708,
+      "browHeight": 0.11438
+    },
+    "skip": [
+      "lids",
+      "mouthWidth",
+      "lips"
+    ],
+    "photos": 1
+  },
+  "attal": {
+    "raw": {
+      "width": 0.83124,
+      "jaw": 0.79442,
+      "temples": 0.84285,
+      "pear": 0.94253,
+      "chin": 0.23229,
+      "forehead": 0.21025,
+      "noseLength": 0.28707,
+      "noseWidth": 0.28018,
+      "noseSize": 0.22879,
+      "noseTip": 0.04305,
+      "eyeGap": 0.20898,
+      "eyeSize": 0.2026,
+      "eyeHeight": 0.67313,
+      "eyeTilt": 0.07101,
+      "lids": 0.38511,
+      "browHeight": 0.09242,
+      "mouthWidth": 0.37441,
+      "lips": 0.06822
+    },
+    "skip": [],
+    "photos": 1
+  },
+  "retailleau": {
+    "raw": {
+      "width": 0.88962,
+      "jaw": 0.81432,
+      "temples": 0.82753,
+      "pear": 0.98403,
+      "forehead": 0.15927,
+      "noseLength": 0.29544,
+      "noseWidth": 0.27368,
+      "noseSize": 0.20966,
+      "noseTip": 0.03981,
+      "eyeGap": 0.23526,
+      "eyeSize": 0.15661,
+      "eyeHeight": 0.72757,
+      "eyeTilt": 0.00533,
+      "lids": 0.20219,
+      "browHeight": 0.10658
+    },
+    "skip": [
+      "chin",
+      "mouthWidth",
+      "lips"
+    ],
+    "photos": 1
+  },
+  "glucksmann": {
+    "raw": {
+      "width": 0.80583,
+      "jaw": 0.79107,
+      "temples": 0.86528,
+      "pear": 0.91424,
+      "chin": 0.21542,
+      "forehead": 0.20171,
+      "noseLength": 0.30633,
+      "noseWidth": 0.30534,
+      "noseSize": 0.23787,
+      "noseTip": 0.04032,
+      "eyeGap": 0.22633,
+      "eyeSize": 0.19752,
+      "eyeHeight": 0.67272,
+      "eyeTilt": 0.0533,
+      "browHeight": 0.09257
+    },
+    "skip": [
+      "lids",
+      "mouthWidth",
+      "lips"
+    ],
+    "photos": 1
+  },
+  "tondelier": {
+    "raw": {
+      "width": 0.87971,
+      "jaw": 0.82844,
+      "temples": 0.792,
+      "pear": 1.04601,
+      "chin": 0.2006,
+      "forehead": 0.18736,
+      "noseLength": 0.27661,
+      "noseWidth": 0.26318,
+      "noseSize": 0.21094,
+      "noseTip": 0.03809,
+      "eyeGap": 0.21584,
+      "eyeSize": 0.19692,
+      "eyeHeight": 0.68852,
+      "eyeTilt": 0.06975,
+      "lids": 0.37056,
+      "browHeight": 0.10618,
+      "mouthWidth": 0.35641,
+      "lips": 0.08127
+    },
+    "skip": [],
+    "photos": 1
+  }
+}

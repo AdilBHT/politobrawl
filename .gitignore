@@ -4,3 +4,6 @@ dist/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+
+# Photos pour l atelier caricature : restent sur cet ordinateur (dépôt public !)
+photos/
