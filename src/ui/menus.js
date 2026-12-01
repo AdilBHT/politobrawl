@@ -114,6 +114,7 @@ export function createMenus({
     volumeValue.textContent = `${volumeInput.value} %`;
     const q = settings.quality === 'auto' ? `auto (${settings.effectiveQuality})` : settings.quality;
     document.querySelectorAll('.quality-toggle').forEach((b) => (b.textContent = `Graphismes : ${q}`));
+    document.querySelectorAll('.camera-toggle').forEach((b) => (b.textContent = `Caméra : ${settings.cameraLabel}`));
   }
   volumeInput.addEventListener('input', () => {
     settings.setVolume(Number(volumeInput.value) / 100);
@@ -457,6 +458,10 @@ export function createMenus({
     about: () => show('about'),
     'cycle-quality': () => {
       settings.cycleQuality();
+      refreshOptions();
+    },
+    'toggle-camera': () => {
+      settings.cycleCamera();
       refreshOptions();
     },
     'toggle-props': () => {

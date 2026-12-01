@@ -16,7 +16,7 @@ import { buildSculptedHair } from './hair.js';
 import { buildGlasses } from './glasses.js';
 import { buildCarnivalBody } from './body.js';
 import { createMotion, poseBody, poseVictory } from './motion.js';
-import { findGuardSpots, poseDodge, poseGuard, poseHeavyKick, poseHeavyPunch, poseTired, sideSteps } from './fightPoses.js';
+import { findGuardSpots, poseDodge, poseGuard, poseHeavyPunch, poseKick, poseReaction, poseTired, sideSteps } from './fightPoses.js';
 
 const HIP_Y = 0.74; // hauteur du bassin
 const CARNIVAL_HEAD_SCALE = 1.3; // les grosses têtes de carnaval sont… grosses
@@ -452,6 +452,8 @@ export function poseFigure(fig, f, ctx) {
   // (rotation.y est laissée : les pages de création s'en servent pour tourner le perso)
   fig.root.rotation.x = 0;
   fig.root.rotation.z = 0;
+  fig.root.position.y = 0;
+  fig.turn = 0;
   fig.hips.position.x = 0;
   for (const l of legs) l.hip.position.x = l.hipX;
   for (const a of arms) a.shoulder.scale.setScalar(1);
@@ -537,15 +539,9 @@ export function poseFigure(fig, f, ctx) {
       case 'heavyPunch':
         mood = poseHeavyPunch(fig, f, ctx);
         break;
-      case 'heavyKick':
-        mood = poseHeavyKick(fig, f, ctx);
-        break;
       case 'kick':
-        RL.hip.rotation.x = -1.5 * e;
-        RL.knee.rotation.x = 0.12 + 0.75 * Math.sin(Math.PI * Math.min(1, e));
-        if (fig.motion) RL.hip.scale.setScalar(lerp(1, fig.legSize.kickStretch, e));
-        LL.knee.rotation.x = lerp(0.12, 0.3, e);
-        for (const a of arms) a.shoulder.rotation.z = a.side * 0.6 * e;
+      case 'heavyKick':
+        mood = poseKick(fig, f, ctx);
         break;
       case 'spin':
         for (const a of arms) {
@@ -693,14 +689,15 @@ export function poseFigure(fig, f, ctx) {
       neck.rotation.z = Math.sin(t * 5) * 0.25;
       mood = 'dizzy';
     } else {
+      // (la tête, le buste et les jambes réagissent selon le coup reçu : voir poseReaction)
       for (const a of arms) {
-        a.shoulder.rotation.set(0.5, 0, a.side * 0.7);
-        a.elbow.rotation.x = -0.6;
+        a.shoulder.rotation.set(0.1, 0, a.side * 0.5);
+        a.elbow.rotation.x = -0.9;
       }
-      neck.rotation.x = -0.4;
       mood = 'hurt';
     }
   }
+  poseReaction(fig, f, ctx);
 
   // --- Au sol ---
   if (f.state === 'knockdown' || f.state === 'ko') {

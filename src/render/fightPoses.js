@@ -6,7 +6,7 @@
 // Pencher le buste vers +x = rotation z négative.
 
 import * as THREE from 'three';
-import { DODGE, STAMINA, moveDuration } from '../fighters/moves.js';
+import { DODGE, HOLD, KICK_STYLES, STAMINA, moveDuration } from '../fighters/moves.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -106,16 +106,17 @@ function raiseHands(fig, { knock = 0, parry = false, only = null, up = 0, out = 
 }
 
 // Plie les jambes pour descendre de `drop` mètres, les pieds restent au sol.
-function crouch(fig, drop) {
+// add : s'ajoute à la pose des jambes, au lieu de la remplacer.
+function crouch(fig, drop, add = false) {
   const leg = fig.legSize ? fig.legSize.thigh + fig.legSize.shin : 0.67;
   const down = Math.min(drop, leg * 0.6);
   const angle = Math.acos(1 - down / leg);
   fig.hips.position.y -= down;
   for (const l of fig.legs) {
     l.hip.position.y -= down;
-    l.hip.rotation.x = -angle;
-    l.knee.rotation.x = angle * 2;
-    if (l.foot) l.foot.rotation.x = -angle;
+    l.hip.rotation.x = (add ? l.hip.rotation.x : 0) - angle;
+    l.knee.rotation.x = (add ? l.knee.rotation.x : 0) + angle * 2;
+    if (l.foot) l.foot.rotation.x = (add ? l.foot.rotation.x : 0) - angle;
   }
 }
 
@@ -190,6 +191,54 @@ export function poseDodge(fig, f, ctx) {
   return success ? 'smug' : 'focus';
 }
 
+// --- Réactions aux coups -------------------------------------------------------------
+
+// Choc qui part vite, dépasse un peu en revenant, puis se calme (comme un ressort).
+function shock(frame) {
+  if (frame >= 45) return 0;
+  return Math.min(1, frame / 2.5) * Math.exp(-frame * 0.085) * Math.cos(frame * 0.14);
+}
+
+// S'ajoute à la pose du moment : la tête part dans le sens du coup, le corps se plie sous
+// un coup au ventre, la jambe lâche sous un coup bas. Un coup fort fait tout en plus grand.
+export function poseReaction(fig, f, ctx) {
+  if (!f.react || f.state === 'knockdown' || f.state === 'ko') return;
+  const frame = (f.reactFrame ?? 99) + ((ctx.frame ?? f.stateFrame) - f.stateFrame);
+  const { level, side, power } = f.react;
+  const k = shock(Math.max(0, frame)) * (0.55 + 0.6 * power);
+  if (Math.abs(k) < 0.004) return;
+  // En pleine attaque (coup encaissé sans broncher), seule la tête accuse le coup
+  const body = f.state === 'hitstun' ? 1 : 0.25;
+  const { neck, torso, root } = fig;
+  if (level === 'head') {
+    neck.rotation.y += side * 0.95 * k;
+    neck.rotation.z -= side * 0.45 * k;
+    neck.rotation.x -= (side ? 0.22 : 0.6) * k;
+    torso.rotation.y += side * 0.5 * k * body;
+    torso.rotation.z -= side * 0.22 * k * body;
+    torso.rotation.x -= 0.2 * k * body;
+    root.rotation.x -= 0.16 * k * body;
+  } else if (level === 'body') {
+    torso.rotation.x += 0.75 * k * body;
+    torso.rotation.y += side * 0.25 * k * body;
+    neck.rotation.x += 0.3 * k;
+    root.rotation.x -= 0.1 * k * body;
+    // les bras se referment sur le ventre
+    for (const a of fig.arms) {
+      a.shoulder.rotation.x -= 0.9 * Math.max(0, k) * body;
+      a.shoulder.rotation.z -= a.side * 0.75 * Math.max(0, k) * body;
+      a.elbow.rotation.x -= 0.9 * Math.max(0, k) * body;
+    }
+  } else {
+    // la jambe avant lâche
+    const drop = Math.max(0, k) * body;
+    crouch(fig, 0.16 * drop, true);
+    torso.rotation.x += 0.4 * k * body;
+    torso.rotation.z += 0.3 * k * body;
+    neck.rotation.x += 0.15 * k;
+  }
+}
+
 // --- Coups forts -------------------------------------------------------------------
 
 // Un coup fort est UN SEUL mouvement continu, jamais figé : on donne quelques poses
@@ -229,8 +278,8 @@ export function followKeys(keys, frame) {
 
 // Les courbes dépendent des durées du coup : on les garde en mémoire.
 const keysCache = new Map();
-function cachedKeys(move, build) {
-  const id = `${move.anim}|${move.startup}|${move.active}|${move.recovery}`;
+function cachedKeys(move, build, name = move.anim) {
+  const id = `${name}|${move.startup}|${move.active}|${move.recovery}`;
   if (!keysCache.has(id)) keysCache.set(id, build(move.startup, move.startup + move.active, moveDuration(move)));
   return keysCache.get(id);
 }
@@ -248,20 +297,81 @@ const punchKeys = (S, E, D) => {
   ];
 };
 
-const kickKeys = (S, E, D) => {
-  const rest = { hip: 0, yaw: 0, knee: 0.12, reach: 0, foot: 0, down: 0, root: 0, bend: 0, twist: 0, tilt: 0, nod: 0.05, look: 0, roll: 0 };
-  return [
-    [0, rest],
+// Coups de pied. Valeurs pour la jambe gauche (la droite fait l'inverse, comme dans un miroir).
+// spin = le corps tourne sur lui-même ; lift = il décolle (m) ; tuck = l'autre jambe se replie.
+const KICK_REST = {
+  hip: 0, yaw: 0, knee: 0.12, reach: 0, foot: 0, down: 0, root: 0, bend: 0, twist: 0, tilt: 0, nod: 0.05, look: 0, roll: 0,
+  spin: 0, lift: 0, tuck: 0, arms: 0,
+};
+const kickPose = (values) => ({ ...KICK_REST, ...values });
+const WAIT = HOLD.waitFrame; // un pied rapide ne part qu'une fois sûr que ce n'est pas un appui long
+const TURN = Math.PI * 2;
+
+const KICK_KEYS = {
+  // --- Pied rapide ---
+  // Tout droit : le genou monte, puis la jambe se tend.
+  'kick direct': (S, E, D) => [
+    [0, KICK_REST],
+    [WAIT, KICK_REST],
+    [S * 0.68, kickPose({ hip: -1.05, knee: 1.25, reach: 0.3, down: 0.03, root: -0.06, bend: -0.04, arms: 0.4 })],
+    [S + 1, kickPose({ hip: -1.5, knee: 0.1, reach: 1, down: 0.02, root: -0.2, bend: -0.12, nod: 0.14, arms: 1 })],
+    [E + 1, kickPose({ hip: -1.45, knee: 0.16, reach: 0.95, down: 0.02, root: -0.18, bend: -0.1, nod: 0.14, arms: 1 })],
+    [D, KICK_REST],
+  ],
+  // Circulaire bas : la jambe s'ouvre sur le côté et fauche.
+  'kick low': (S, E, D) => [
+    [0, KICK_REST],
+    [WAIT, KICK_REST],
+    [S * 0.68, kickPose({ hip: -0.8, yaw: 1.05, knee: 1.1, reach: 0.2, down: 0.05, root: -0.04, twist: -0.25, look: 0.2, tilt: 0.1, arms: 0.5 })],
+    [S + 1, kickPose({ hip: -1.15, yaw: 0.35, knee: 0.15, reach: 1, down: 0.07, root: -0.12, twist: 0.3, look: -0.25, tilt: 0.2, nod: 0.12, arms: 0.9 })],
+    [E + 1, kickPose({ hip: -1.12, yaw: -0.4, knee: 0.12, reach: 0.95, down: 0.07, root: -0.1, twist: 0.5, look: -0.4, tilt: 0.16, nod: 0.12, arms: 0.8 })],
+    [D, KICK_REST],
+  ],
+  // Retourné : il tourne le dos, regarde par-dessus son épaule et pousse du talon.
+  'kick spin': (S, E, D) => [
+    [0, KICK_REST],
+    [WAIT, KICK_REST],
+    [S * 0.68, kickPose({ spin: 1.7, hip: 0.25, knee: 1.35, reach: 0.3, down: 0.06, bend: 0.3, look: 0.7, arms: 0.5 })],
+    [S + 1, kickPose({ spin: 2.95, hip: 1.5, knee: 0.12, reach: 1, down: 0.03, bend: 0.62, look: 1.3, nod: -0.2, arms: 1 })],
+    [E + 1, kickPose({ spin: 3.35, hip: 1.45, knee: 0.16, reach: 0.95, down: 0.03, bend: 0.58, look: 1.25, nod: -0.2, arms: 1 })],
+    [E + (D - E) * 0.5, kickPose({ spin: 5.1, hip: 0.3, knee: 0.8, reach: 0.2, down: 0.05, bend: 0.2, look: 0.4, arms: 0.4 })],
+    [D, kickPose({ spin: TURN })],
+  ],
+
+  // --- Pied fort ---
+  // Grand circulaire, en hauteur.
+  'heavyKick round': (S, E, D) => [
+    [0, KICK_REST],
     // la jambe part loin derrière, comme pour tirer dans un ballon
-    [S * 0.5, { hip: 0.95, yaw: 0, knee: 1.1, reach: 0, foot: 0.2, down: 0.06, root: 0.1, bend: 0.12, twist: -0.35, tilt: 0, nod: -0.1, look: 0.3, roll: 0 }],
+    [S * 0.5, kickPose({ hip: 0.95, knee: 1.1, foot: 0.2, down: 0.06, root: 0.1, bend: 0.12, twist: -0.35, nod: -0.1, look: 0.3 })],
     // elle revient : genou levé sur le côté
-    [S * 0.86, { hip: -1.15, yaw: 0.75, knee: 1.75, reach: 0.15, foot: 0.05, down: 0.09, root: -0.04, bend: -0.06, twist: 0.35, tilt: 0.2, nod: 0.1, look: -0.28, roll: -0.12 }],
+    [S * 0.86, kickPose({ hip: -1.15, yaw: 0.75, knee: 1.75, reach: 0.15, foot: 0.05, down: 0.09, root: -0.04, bend: -0.06, twist: 0.35, tilt: 0.2, nod: 0.1, look: -0.28, roll: -0.12 })],
     // elle se tend en hauteur et balaie
-    [S + 2.5, { hip: -2.08, yaw: 0.7, knee: 0.3, reach: 1, foot: 0, down: 0.03, root: -0.02, bend: -0.22, twist: 0.3, tilt: 0.38, nod: 0.14, look: -0.22, roll: -0.22 }],
-    [E + 1, { hip: -2.0, yaw: -0.8, knee: 0.12, reach: 0.95, foot: 0, down: 0.02, root: 0, bend: -0.24, twist: -0.32, tilt: 0.36, nod: 0.14, look: 0.25, roll: -0.22 }],
-    [E + (D - E) * 0.45, { hip: -0.95, yaw: -0.42, knee: 1.15, reach: 0.15, foot: 0.05, down: 0.05, root: 0, bend: -0.04, twist: -0.16, tilt: 0.12, nod: 0.08, look: 0.1, roll: -0.08 }],
-    [D, rest],
-  ];
+    [S + 2.5, kickPose({ hip: -2.08, yaw: 0.7, knee: 0.3, reach: 1, down: 0.03, root: -0.02, bend: -0.22, twist: 0.3, tilt: 0.38, nod: 0.14, look: -0.22, roll: -0.22 })],
+    [E + 1, kickPose({ hip: -2.0, yaw: -0.8, knee: 0.12, reach: 0.95, down: 0.02, bend: -0.24, twist: -0.32, tilt: 0.36, nod: 0.14, look: 0.25, roll: -0.22 })],
+    [E + (D - E) * 0.45, kickPose({ hip: -0.95, yaw: -0.42, knee: 1.15, reach: 0.15, foot: 0.05, down: 0.05, bend: -0.04, twist: -0.16, tilt: 0.12, nod: 0.08, look: 0.1, roll: -0.08 })],
+    [D, KICK_REST],
+  ],
+  // Retourné, en hauteur : il s'enroule dans l'autre sens, tourne le dos, et le talon balaie.
+  'heavyKick spin': (S, E, D) => [
+    [0, KICK_REST],
+    [S * 0.4, kickPose({ spin: -0.6, hip: 0.35, knee: 0.8, down: 0.15, root: 0.08, bend: 0.16, twist: -0.5, look: 0.75 })],
+    [S * 0.8, kickPose({ spin: 1.9, hip: 0.75, knee: 1.5, reach: 0.15, down: 0.08, bend: 0.4, twist: 0.2, look: 0.8, nod: -0.1 })],
+    [S + 2.5, kickPose({ spin: 2.8, hip: 1.95, knee: 0.3, reach: 1, down: 0.03, bend: 0.8, twist: 0.15, look: 1.3, nod: -0.25 })],
+    [E + 1, kickPose({ spin: 3.7, hip: 1.9, knee: 0.15, reach: 0.95, down: 0.03, bend: 0.76, twist: 0.1, look: 1.25, nod: -0.25 })],
+    [E + (D - E) * 0.45, kickPose({ spin: 5.2, hip: 0.5, knee: 1.1, reach: 0.15, down: 0.07, bend: 0.25, look: 0.4 })],
+    [D, kickPose({ spin: TURN })],
+  ],
+  // Sauté : il se ramasse, décolle et frappe pied en avant.
+  'heavyKick jump': (S, E, D) => [
+    [0, KICK_REST],
+    [S * 0.45, kickPose({ hip: 0.75, knee: 0.9, down: 0.24, root: 0.12, bend: 0.28, twist: -0.25, nod: -0.2, look: 0.2 })],
+    [S * 0.82, kickPose({ hip: -1.3, knee: 1.7, reach: 0.15, down: 0.02, root: -0.02, bend: 0.02, lift: 0.3, tuck: 0.7 })],
+    [S + 2, kickPose({ hip: -1.85, knee: 0.12, reach: 1, root: -0.14, bend: -0.2, twist: 0.2, nod: 0.15, look: -0.15, lift: 0.46, tuck: 1 })],
+    [E + 1, kickPose({ hip: -1.8, knee: 0.2, reach: 0.95, root: -0.12, bend: -0.18, twist: 0.2, nod: 0.15, look: -0.15, lift: 0.38, tuck: 0.95 })],
+    [E + (D - E) * 0.42, kickPose({ hip: -0.5, knee: 0.8, reach: 0.1, down: 0.2, root: 0.06, bend: 0.18 })],
+    [D, KICK_REST],
+  ],
 };
 
 // Grosse droite (ou gauche).
@@ -284,20 +394,34 @@ export function poseHeavyPunch(fig, f, ctx) {
 
 const legTurn = new THREE.Euler(0, 0, 0, 'YXZ');
 
-// Grand coup de pied circulaire, en hauteur.
-export function poseHeavyKick(fig, f, ctx) {
-  const leg = fig.legs[1]; // jambe gauche du perso (+x)
+// Tous les coups de pied, rapides ou forts. fig.turn = de combien le corps tourne (retourné) :
+// c'est l'affichage qui l'applique à tout le perso.
+export function poseKick(fig, f, ctx) {
+  const heavy = !!ctx.move.isHeavy;
+  const side = f.attack.leg || 1;
+  const leg = fig.legs.find((l) => l.side === side);
+  const other = fig.legs.find((l) => l.side !== side);
   const frame = ctx.frame ?? f.stateFrame;
-  const k = followKeys(cachedKeys(ctx.move, kickKeys), frame);
-  raiseHands(fig);
-  crouch(fig, k.down);
+  const name = heavy ? 'heavyKick' : 'kick';
+  const style = `${name} ${f.attack.style ?? KICK_STYLES[name][0]}`;
+  const k = followKeys(cachedKeys(ctx.move, KICK_KEYS[style], style), frame);
+  if (heavy) raiseHands(fig);
+  else for (const a of fig.arms) a.shoulder.rotation.z += a.side * 0.6 * k.arms;
+  if (f.onGround) crouch(fig, k.down);
+  other.hip.rotation.x = lerp(other.hip.rotation.x, -0.95, k.tuck);
+  other.knee.rotation.x = lerp(other.knee.rotation.x, 1.7, k.tuck);
+  fig.turn = side * k.spin;
   fig.root.rotation.x = k.root;
-  leg.hip.quaternion.setFromEuler(legTurn.set(k.hip, k.yaw, 0, 'YXZ'));
-  leg.hip.scale.setScalar(1 + (1.35 * (fig.legSize?.kickStretch ?? 1) - 1) * k.reach);
+  fig.root.position.y = k.lift;
+  leg.hip.quaternion.setFromEuler(legTurn.set(k.hip, side * k.yaw, 0, 'YXZ'));
+  // Les jambes courtes s'étirent à l'impact, pour paraître porter aussi loin
+  const stretch = (heavy ? 1.35 : 1) * (fig.legSize?.kickStretch ?? 1);
+  leg.hip.scale.setScalar(1 + (stretch - 1) * k.reach);
   leg.knee.rotation.x = k.knee;
   if (leg.foot) leg.foot.rotation.x = k.foot;
-  fig.torso.rotation.set(k.bend, k.twist, k.tilt);
-  fig.neck.rotation.set(k.nod, k.look, k.roll);
+  fig.torso.rotation.set(k.bend, side * k.twist, side * k.tilt);
+  fig.neck.rotation.set(k.nod, side * k.look, side * k.roll);
+  if (!heavy) return 'angry';
   return frame < ctx.move.startup * 0.5 ? 'angry' : 'shout';
 }
 

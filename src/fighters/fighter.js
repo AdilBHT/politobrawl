@@ -11,7 +11,7 @@
 //   - 'ko'        : K.O., la manche est finie pour lui
 
 import { ARENA_HALF_SIZE } from '../game/arena.js';
-import { MOVES, COMBO, COUNTER, DODGE, FEINT, HOLD, METERS, STAMINA, moveDuration } from './moves.js';
+import { COMBO, COUNTER, DODGE, FEINT, HOLD, KICK_STYLES, METERS, MOVES, STAMINA, moveDuration } from './moves.js';
 import { CHARACTERS } from './characters.js';
 
 // Réglages du mouvement (on les ajustera pour trouver le bon « ressenti »).
@@ -99,10 +99,13 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     blockstun: 0, // frames figé en garde après avoir bloqué un coup
     downTimer: 0, // temps passé au sol (mise au sol)
     invuln: 0, // frames d'invincibilité
+    react: null, // dernier coup reçu : { level, side, power } (pour la réaction du corps)
+    reactFrame: 99, // frames depuis ce coup
     hitFlash: 0, // frames de clignotement après un coup reçu (affichage)
     guardFlash: 0, // frames où les bras encaissent un coup bloqué ou paré (affichage)
     parryFlash: false,
     hold: { punch: 0, kick: 0 }, // depuis combien de frames le bouton est appuyé
+    lastKick: { kick: null, heavyKick: null }, // dernier geste de chaque coup de pied
     push: null, // direction tenue : { dir, bearing, attack } (voir trackPush)
     dodgeTimer: 0, // temps restant où l'appui sur Esquive compte encore
     dodge: null, // { kind, side, directed, tired, success, successFrame }
@@ -215,6 +218,19 @@ function pickArm(name, comboStep) {
   return 0;
 }
 
+// Choisit le geste et la jambe d'un coup de pied (affichage seulement).
+function pickKick(f, name, comboStep) {
+  const styles = KICK_STYLES[name];
+  if (!styles) return { style: null, leg: 0 };
+  let pool = styles.filter((s) => s !== f.lastKick[name]);
+  // Le coup final d'un combo est toujours un retourné : on ne le fait pas juste avant
+  if (comboStep >= COMBO.maxSteps) pool = ['spin'];
+  else if (comboStep === COMBO.maxSteps - 1) pool = pool.filter((s) => s !== 'spin');
+  const style = pool[Math.floor(Math.random() * pool.length)];
+  f.lastKick[name] = style;
+  return { style, leg: Math.random() < 0.5 ? 1 : -1 }; // 1 = jambe gauche, -1 = jambe droite
+}
+
 // Retient ce que le joueur VEUT faire. En tenant une direction, on se déplace : « sur le
 // côté » deviendrait vite « à l'opposé ». Pendant un coup fort, la direction se calcule donc
 // par rapport à la place de l'adversaire au début du coup (ou quand on a changé de direction).
@@ -280,6 +296,7 @@ function startAttack(f, name, opponent, comboStep) {
     lastHitFrame: -99,
     comboStep,
     arm: pickArm(name, comboStep),
+    ...pickKick(f, name, comboStep), // style, leg
     charging: false, // on ne sait pas encore si c'est un appui court ou long
     counter: 0, // 1 = contre, 2 = contre après une esquive parfaite
     dodged: false, // l'adversaire l'a esquivé : ce coup ne peut plus le toucher
@@ -325,6 +342,7 @@ export function updateFighter(f, input, dt, opponent = null) {
   freezeFighter(f); // on garde la position actuelle comme « précédente »
   f.stateFrame++;
   if (f.hitFlash > 0) f.hitFlash--;
+  if (f.reactFrame < 99) f.reactFrame++;
   if (f.guardFlash > 0) f.guardFlash--;
   if (f.invuln > 0) f.invuln--;
   if (f.dodgeTired > 0) f.dodgeTired--;

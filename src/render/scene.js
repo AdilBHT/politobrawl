@@ -3,8 +3,11 @@
 import * as THREE from 'three';
 import { ARENA_HALF_SIZE } from '../game/arena.js';
 import { getArena } from './arenas.js';
+import { TV_YAW, bearingTo, shoulderPose, turnYaw } from './cameraMath.js';
 
-const CAMERA_OFFSET = new THREE.Vector3(0, 8.5, 13); // caméra en hauteur, derrière
+const CAMERA_OFFSET = new THREE.Vector3(0, 5.4, 11.2); // caméra télé : de côté, assez basse
+const FOV = { tele: 50, epaule: 58 };
+const SWITCH_SPEED = 2.2; // passage d'une caméra à l'autre (en ~0,45 s)
 const CAMERA_FOLLOW = 6; // plus c'est grand, plus la caméra suit vite
 
 export function createScene(container) {
@@ -66,16 +69,25 @@ export function createScene(container) {
     sun.intensity = settings.sun[1];
   }
 
+  // Caméra épaule : mix = 0 (télé) à 1 (épaule), yaw = direction où elle regarde,
+  // kick = petit basculement quand le joueur prend un coup
+  const shoulder = { mix: 0, yaw: TV_YAW, active: false, kick: 0, position: new THREE.Vector3(), target: new THREE.Vector3() };
+  const ease = (t) => t * t * (3 - 2 * t);
+
   function resize() {
     const w = container.clientWidth;
     const h = container.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Sur un écran étroit (téléphone en portrait), on recule pour tout voir.
-    camera.fov = camera.aspect < 1 ? 70 : 50;
-    camera.updateProjectionMatrix();
+    applyFov();
     // Petit écran (téléphone à l'horizontale) : la caméra se rapproche pour mieux voir les persos.
     baseZoom = h < 500 ? 0.8 : 1;
+  }
+  function applyFov() {
+    const wide = camera.aspect < 1 ? 20 : 0;
+    camera.fov = FOV.tele + (FOV.epaule - FOV.tele) * ease(shoulder.mix) + wide;
+    camera.updateProjectionMatrix();
   }
   let baseZoom = 1;
   window.addEventListener('resize', resize);
@@ -101,6 +113,8 @@ export function createScene(container) {
   let trauma = 0; // intensité du tremblement (0 à 1), redescend toute seule
   let shakeTime = 0;
   const tmp = new THREE.Vector3();
+  const tmpTarget = new THREE.Vector3();
+  const lookAt = new THREE.Vector3();
 
   // Tremblement : petit décalage qui change très vite (sinus de fréquences différentes).
   function shakeOffset(dtSeconds) {
@@ -123,18 +137,62 @@ export function createScene(container) {
     shake(strength) {
       trauma = Math.min(1, trauma + strength);
     },
+    // Direction où regarde la caméra (les commandes du joueur en dépendent)
+    get yaw() {
+      return shoulder.active ? shoulder.yaw : TV_YAW;
+    },
+    // Petit basculement de la caméra épaule quand le joueur prend un coup (amount < 0 : à gauche).
+    kick(amount) {
+      shoulder.kick = Math.max(-0.12, Math.min(0.12, shoulder.kick + amount));
+    },
     // Fait suivre la caméra en douceur vers un point (le milieu des combattants).
     // targetZoom < 1 rapproche la caméra (supers), > 1 l'éloigne (combattants loin l'un de l'autre).
-    followCamera(point, dtSeconds, targetZoom = 1) {
+    // over : { me, opponent, close } pour la caméra épaule, ou null pour la caméra télé.
+    followCamera(point, dtSeconds, targetZoom = 1, over = null) {
       const t = 1 - Math.exp(-CAMERA_FOLLOW * dtSeconds);
-      cameraTarget.lerp(new THREE.Vector3(point.x, 1, point.z * 0.6), t);
+      cameraTarget.lerp(tmpTarget.set(point.x, 1, point.z * 0.6), t);
       zoom += (targetZoom * baseZoom - zoom) * (1 - Math.exp(-5 * dtSeconds));
       camera.position.copy(cameraTarget).addScaledVector(CAMERA_OFFSET, zoom);
-      camera.lookAt(cameraTarget);
+      lookAt.copy(cameraTarget);
+
+      // --- Caméra épaule, mélangée en douceur avec la caméra télé ---
+      if (over) {
+        const wanted = bearingTo(over.me, over.opponent);
+        const starting = shoulder.mix === 0;
+        shoulder.yaw = starting ? wanted : turnYaw(shoulder.yaw, wanted, dtSeconds);
+        const pose = shoulderPose(over.me, over.opponent, shoulder.yaw, over.close);
+        const k = starting ? 1 : 1 - Math.exp(-11 * dtSeconds);
+        shoulder.position.lerp(tmpTarget.copy(pose.position), k);
+        shoulder.target.lerp(tmpTarget.copy(pose.target), k);
+      }
+      shoulder.active = !!over;
+      const before = shoulder.mix;
+      const change = SWITCH_SPEED * dtSeconds;
+      shoulder.mix = Math.max(0, Math.min(1, shoulder.mix + (over ? change : -change)));
+      if (shoulder.mix !== before) applyFov();
+      if (shoulder.mix > 0) {
+        const m = ease(shoulder.mix);
+        camera.position.lerp(shoulder.position, m);
+        lookAt.lerp(shoulder.target, m);
+      }
+      camera.lookAt(lookAt);
+      shoulder.kick *= Math.exp(-9 * dtSeconds);
+      if (shoulder.mix > 0) camera.rotateZ(shoulder.kick * shoulder.mix);
       camera.position.add(shakeOffset(dtSeconds));
+    },
+    // Début de manche : on repart de la vue télé, puis la caméra glisse derrière le joueur.
+    resetShoulder() {
+      if (shoulder.mix < 1) return;
+      shoulder.mix = 0;
+      applyFov();
     },
     // Dans les menus : la caméra tourne lentement autour de l'arène.
     orbitCamera(dtSeconds) {
+      if (shoulder.mix > 0) {
+        shoulder.mix = 0;
+        applyFov();
+      }
+      shoulder.active = false;
       orbitAngle += dtSeconds * 0.12;
       cameraTarget.set(0, 1, 0);
       camera.position.set(Math.sin(orbitAngle) * 14, 7, Math.cos(orbitAngle) * 14);

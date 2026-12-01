@@ -1,6 +1,8 @@
-// Réglages du joueur (mémorisés dans le navigateur) : volume et qualité graphique.
+// Réglages du joueur (mémorisés dans le navigateur) : volume, qualité graphique et caméra.
 
-const KEYS = { volume: 'politobrawl.volume', quality: 'politobrawl.quality' };
+import { CAMERAS } from '../render/cameraMath.js';
+
+const KEYS = { volume: 'politobrawl.volume', quality: 'politobrawl.quality', camera: 'politobrawl.camera' };
 export const QUALITIES = ['auto', 'haute', 'moyenne', 'basse'];
 
 function load(key, fallback) {
@@ -24,6 +26,8 @@ export function createSettings({ onVolume, onQuality }) {
     volume: Math.max(0, Math.min(1, Number(load(KEYS.volume, '1')) || 0)),
     quality: QUALITIES.includes(load(KEYS.quality, 'auto')) ? load(KEYS.quality, 'auto') : 'auto',
 
+    camera: CAMERAS.includes(load(KEYS.camera, CAMERAS[0])) ? load(KEYS.camera, CAMERAS[0]) : CAMERAS[0],
+
     // Qualité réellement utilisée (« auto » : moyenne sur téléphone, haute sur ordinateur)
     get effectiveQuality() {
       if (this.quality !== 'auto') return this.quality;
@@ -33,6 +37,13 @@ export function createSettings({ onVolume, onQuality }) {
       this.volume = Math.max(0, Math.min(1, v));
       save(KEYS.volume, this.volume);
       onVolume(this.volume);
+    },
+    get cameraLabel() {
+      return this.camera === 'epaule' ? 'épaule' : 'télé';
+    },
+    cycleCamera() {
+      this.camera = CAMERAS[(CAMERAS.indexOf(this.camera) + 1) % CAMERAS.length];
+      save(KEYS.camera, this.camera);
     },
     cycleQuality() {
       this.quality = QUALITIES[(QUALITIES.indexOf(this.quality) + 1) % QUALITIES.length];

@@ -26,6 +26,7 @@ import { createSparring } from './ai/sparring.js';
 import { createBot, DIFFICULTIES } from './ai/bot.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
+import { TV_YAW, controlYaw, screenToWorld } from './render/cameraMath.js';
 import { createProjectileView } from './render/projectileView.js';
 import { createPropsView } from './render/propsView.js';
 import { createProps, PICKUPS } from './game/props.js';
@@ -202,6 +203,7 @@ const match = createMatch({
   hud: matchHud,
   onRoundStart() {
     emit('roundStart', 0);
+    view.resetShoulder();
     resetFighter(player, SPAWNS[0]);
     resetFighter(rival, SPAWNS[1]);
     projectiles.length = 0;
@@ -355,6 +357,28 @@ const menus = createMenus({
   settings,
 });
 
+// Caméra épaule : seulement quand on joue seul sur l'écran (solo ou en ligne).
+const usesShoulder = () => game.inMatch && game.mode !== 'versus' && settings.camera === 'epaule';
+
+// Touche C : changer de caméra en plein combat.
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyC' || e.repeat || !game.inMatch || game.mode === 'versus' || menus.open) return;
+  settings.cycleCamera();
+  hud.callout(game.localSide, `Caméra : ${settings.cameraLabel}`);
+});
+
+// Avec la caméra épaule, les directions suivent la caméra : haut = vers l'adversaire,
+// gauche / droite = tourner autour de lui. Le reste du jeu n'a rien à savoir.
+function inputYaw() {
+  if (!usesShoulder()) return TV_YAW;
+  return controlYaw(view.yaw, fighters[game.localSide].pos, fighters[1 - game.localSide].pos);
+}
+function followView(input) {
+  if (!usesShoulder() || (!input.moveX && !input.moveZ)) return input;
+  const { x, z } = screenToWorld(input.moveX, input.moveZ, inputYaw());
+  return { ...input, moveX: x, moveZ: z };
+}
+
 // Touche H : afficher / cacher les zones de frappe (pratique pour régler les coups).
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH' && !e.repeat) game.showHitboxes = !game.showHitboxes;
@@ -406,6 +430,7 @@ function announce(event, attackerSide) {
       effects.play(event.heavy ? 'heavy' : 'hit', point, dir);
       sound.play(event.heavy ? 'heavy' : 'hit');
       view.shake(event.heavy ? 0.35 : 0.12);
+      if (defenderSide === game.localSide) view.kick(-(fighters[defenderSide].react?.side ?? 0) * (event.heavy ? 0.09 : 0.04));
       if (playerInvolved) vibrate(event.heavy ? 40 : 15);
       break;
     case 'block':
@@ -572,7 +597,8 @@ function watchMovement(f, side) {
 
 function update(dt) {
   // Toujours lire les commandes (pour vider les appuis et piloter les menus à la manette).
-  const [p1Raw, p2Raw] = controls.read({ menuOpen: menus.open });
+  const [p1Screen, p2Raw] = controls.read({ menuOpen: menus.open });
+  const p1Raw = followView(p1Screen);
   if (isGuest()) {
     guestUpdate(p1Raw);
     return;
@@ -604,7 +630,7 @@ function simulate(dt, p1Raw, p2Raw) {
     game.superFreeze > 0 || game.hitstop > 0 || (game.slowmo > 0 && game.slowmo-- % 3 !== 0);
   // Entraînement : le coach suit le joueur (même pendant une micro-pause)
   if (game.mode === 'training' && fighting) {
-    coach.step(player, rival, playerInput.dodgePressed);
+    coach.step(player, rival, playerInput.dodgePressed, inputYaw());
     rival.heavyDelay = coach.heavyDelay;
   }
   // Petit son quand c'est le moment d'esquiver
@@ -800,6 +826,7 @@ function replayEvent([kind, data]) {
       if (data?.from && data?.to) teleportEffect(data);
       break;
     case 'roundStart':
+      view.resetShoulder();
       effects.clear();
       projectiles.length = 0;
       break;
@@ -971,13 +998,23 @@ function render(alpha) {
     celebrate: roundDone && rival.health > player.health,
   });
 
+  // Position affichée d'un combattant (entre deux pas de jeu : pas de saccade)
+  const shown = (f) => ({ x: f.prevPos.x + (f.pos.x - f.prevPos.x) * alpha, z: f.prevPos.z + (f.pos.z - f.prevPos.z) * alpha });
+  const over = usesShoulder()
+    ? {
+        me: shown(fighters[game.localSide]),
+        opponent: shown(fighters[1 - game.localSide]),
+        close: game.superUser ? 0.85 : game.slowmo > 0 ? 0.9 : 1,
+      }
+    : null;
+
   if (game.inMatch) {
     if (game.superUser) {
       // Lancement d'un super : la caméra se rapproche de celui qui le lance.
-      view.followCamera(game.superUser.pos, dt * 2, 0.6);
+      view.followCamera(game.superUser.pos, dt * 2, 0.75, over);
     } else if (game.slowmo > 0 && game.koTarget) {
       // K.O. : la caméra suit le perso qui tombe, un peu plus près.
-      view.followCamera(game.koTarget.pos, dt, 0.8);
+      view.followCamera(game.koTarget.pos, dt, 0.8, over);
     } else {
       // Normal : on vise le milieu des deux combattants. De près, la caméra s'approche
       // (pour bien voir les coups venir) ; s'ils sont loin, elle recule.
@@ -985,7 +1022,7 @@ function render(alpha) {
       const dist = Math.hypot(player.pos.x - rival.pos.x, player.pos.z - rival.pos.z);
       const zoom = Math.max(0.66, Math.min(1.25, 0.66 + (dist - 1.5) * 0.09)) * (game.slowmo > 0 ? 0.85 : 1);
       const middle = { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 };
-      view.followCamera(middle, dt, zoom);
+      view.followCamera(middle, dt, zoom, over);
     }
   } else {
     view.orbitCamera(dt); // menus : la caméra tourne autour de l'arène

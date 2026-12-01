@@ -492,6 +492,11 @@ body.menu-open #fullscreen {
   opacity: 0.85;
 }
 
+/* À 2 joueurs, la caméra est toujours « télé » : pas de choix dans la pause */
+body.versus .solo-camera {
+  display: none;
+}
+
 /* Conseils du mode Entraînement */
 #coach {
   position: absolute;

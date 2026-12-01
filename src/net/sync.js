@@ -6,7 +6,7 @@
 
 import { getCharacter } from '../fighters/characters.js';
 import { setCharacter, getMove, MAX_HEALTH } from '../fighters/fighter.js';
-import { METERS, STAMINA } from '../fighters/moves.js';
+import { KICK_STYLES, METERS, STAMINA } from '../fighters/moves.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const num = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -23,7 +23,7 @@ export function serializeFighter(f) {
     st: f.state,
     sf: f.stateFrame,
     a: f.attack
-      ? [f.attack.name, f.attack.comboStep, f.attack.hasHit ? 1 : 0, f.attack.arm, f.attack.charging ? 1 : 0, f.attack.counter]
+      ? [f.attack.name, f.attack.comboStep, f.attack.hasHit ? 1 : 0, f.attack.arm, f.attack.charging ? 1 : 0, f.attack.counter, f.attack.style, f.attack.leg]
       : null,
     d: f.dodge ? [f.dodge.kind, f.dodge.side, f.dodge.success ? 1 : 0] : null,
     ct: f.counterTimer,
@@ -34,6 +34,7 @@ export function serializeFighter(f) {
     dt: f.downTimer,
     iv: f.invuln,
     hf: f.hitFlash,
+    re: f.react ? [f.react.level, f.react.side, r3(f.react.power), f.reactFrame] : null,
     gf: f.guardFlash,
     pf: f.parryFlash ? 1 : 0,
     h: r3(f.health),
@@ -51,6 +52,7 @@ export function serializeFighter(f) {
 const STATES = new Set(['free', 'attack', 'block', 'dodge', 'hitstun', 'knockdown', 'ko']);
 const ATTACKS = new Set(['punch', 'kick', 'heavyPunch', 'heavyKick', 'special', 'super']);
 const DODGES = new Set(['side', 'duck', 'back']);
+const LEVELS = new Set(['head', 'body', 'legs']);
 const sign = (v) => Math.sign(num(v));
 
 export function applyFighter(f, s) {
@@ -79,13 +81,16 @@ export function applyFighter(f, s) {
   // Le coup en cours : on recrée l'objet seulement quand un NOUVEAU coup commence
   // (l'affichage s'en sert pour savoir quand jouer le son « fouit »).
   if (f.state === 'attack' && Array.isArray(s.a) && ATTACKS.has(s.a[0])) {
-    const [name, comboStep, hasHit, arm, charging, counter] = s.a;
+    const [name, comboStep, hasHit, arm, charging, counter, style, leg] = s.a;
     const isNew = prevState !== 'attack' || !f.attack || f.attack.name !== name || f.stateFrame < prevFrame;
     if (isNew) f.attack = { name, move: getMove(f, name), hasHit: false, hitCount: 0, lastHitFrame: -99, comboStep: num(comboStep) };
     f.attack.hasHit = !!hasHit;
     f.attack.arm = sign(arm);
     f.attack.charging = !!charging;
     f.attack.counter = num(counter);
+    const styles = KICK_STYLES[name];
+    f.attack.style = styles ? (styles.includes(style) ? style : styles[0]) : null;
+    f.attack.leg = styles ? sign(leg) || 1 : 0;
   } else {
     f.attack = null;
   }
@@ -103,6 +108,12 @@ export function applyFighter(f, s) {
   f.downTimer = num(s.dt);
   f.invuln = num(s.iv);
   f.hitFlash = num(s.hf);
+  f.react = null;
+  f.reactFrame = 99;
+  if (Array.isArray(s.re) && LEVELS.has(s.re[0])) {
+    f.react = { level: s.re[0], side: sign(s.re[1]), power: clamp(s.re[2], 0, 1) };
+    f.reactFrame = num(s.re[3], 99);
+  }
   f.guardFlash = num(s.gf);
   f.parryFlash = !!s.pf;
   f.health = clamp(s.h, 0, MAX_HEALTH);

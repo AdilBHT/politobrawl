@@ -98,6 +98,16 @@ export const MOVES = {
   },
 };
 
+// Plusieurs gestes pour un même coup de pied (jamais le même deux fois de suite).
+// Seul le dessin change : dégâts, portée, vitesse et esquive restent les mêmes.
+//   direct = tout droit, pied en avant     low  = circulaire, dans les jambes
+//   round  = grand circulaire en hauteur   jump = sauté, pied en avant
+//   spin   = retourné : il tourne le dos et frappe du talon
+export const KICK_STYLES = {
+  kick: ['direct', 'low', 'spin'],
+  heavyKick: ['round', 'spin', 'jump'],
+};
+
 // Appui court ou appui long ?
 // Le perso commence à armer son coup, puis attend (très peu) de savoir si on
 // relâche le bouton : relâché = coup rapide, toujours appuyé = coup fort.

@@ -7,6 +7,7 @@
 import { DIFFICULTIES } from '../ai/bot.js';
 import { FEINT } from '../fighters/moves.js';
 import { dodgeCue } from '../game/combat.js';
+import { TV_YAW, worldToScreen } from '../render/cameraMath.js';
 
 // Les paliers de l'entraînement : vitesse du jeu pendant que le coup arrive, et
 // frames en plus pour armer les coups forts.
@@ -29,24 +30,25 @@ const LATE_FRAMES = 40; // un appui juste après avoir été touché = « trop t
 
 const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
 
-// Flèche qui correspond à une direction de l'arène (x = droite, z = bas de l'écran)
-function arrow(x, z) {
+// Flèche de l'écran qui correspond à une direction de l'arène, selon la caméra.
+function arrow(worldX, worldZ, yaw) {
+  const { x, z } = worldToScreen(worldX, worldZ, yaw);
   const step = Math.round(Math.atan2(z, x) / (Math.PI / 4));
   return ARROWS[(step + 8) % 8];
 }
 
 // Direction à tenir pour gagner un contre contre ce coup.
-export function dodgeArrow(me, opponent, { evade, arm = 0 }) {
+export function dodgeArrow(me, opponent, { evade, arm = 0 }, yaw = TV_YAW) {
   // Même calcul que l'esquive (voir trackPush dans fighter.js) : tant qu'on tient une
   // direction, la flèche ne bouge plus, même si les persos se déplacent.
   const holding = me.push?.attack && me.push.attack === opponent.attack;
   const bearing = holding ? me.push.bearing : Math.atan2(opponent.pos.x - me.pos.x, opponent.pos.z - me.pos.z);
   const x = Math.sin(bearing);
   const z = Math.cos(bearing);
-  if (evade === 'duck') return arrow(x, z);
-  if (evade === 'back') return arrow(-x, -z);
+  if (evade === 'duck') return arrow(x, z, yaw);
+  if (evade === 'back') return arrow(-x, -z, yaw);
   const side = arm === 0 ? 1 : -arm; // côté extérieur du bras qui frappe (1 = ma gauche)
-  return arrow(z * side, -x * side);
+  return arrow(z * side, -x * side, yaw);
 }
 
 // --- Suivi du joueur (sans affichage) ---------------------------------------
@@ -203,13 +205,14 @@ export function createCoach() {
     onArmor() {
       if (enabled) trainer.onArmor();
     },
-    step(me, opponent, dodgePressed) {
+    // yaw : direction où regarde la caméra (pour les flèches)
+    step(me, opponent, dodgePressed, yaw) {
       if (!enabled) return;
       const cue = trainer.step(me, opponent, dodgePressed);
       const s = trainer.state;
       if (cue) {
         const { evade } = opponent.attack.move;
-        const hint = trainer.heaviesOnly ? '' : `  (+ ${dodgeArrow(me, opponent, { evade, arm: opponent.attack.arm })} pour contrer)`;
+        const hint = trainer.heaviesOnly ? '' : `  (+ ${dodgeArrow(me, opponent, { evade, arm: opponent.attack.arm }, yaw)} pour contrer)`;
         if (cue.result === 'good') show('Bien joué !', 'go');
         else if (cue.result === 'bad') show('Trop tôt…', 'wait');
         else if (cue.open) show(`MAINTENANT : ${button()} !${hint}`, 'go');

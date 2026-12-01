@@ -22,6 +22,9 @@ function attackExtension(f, t) {
 
 const shineColor = new THREE.Color();
 
+// Ramène un angle entre -π et π.
+const shortAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
 function disposeTree(obj) {
   obj.traverse((o) => {
     o.geometry?.dispose();
@@ -113,6 +116,9 @@ export function createFighterView(scene) {
   // Matériaux qui deviennent blancs quand le perso est touché
   let flashMats = [];
 
+  let turning = null; // le coup en cours, et...
+  let turnLeft = 0; // ... ce qu'il reste à tourner quand un autre coup le remplace
+
   return {
     // La figurine affichée (pour les tests de fluidité)
     get figure() {
@@ -179,16 +185,12 @@ export function createFighterView(scene) {
       // Inclinaison du corps selon le coup, et vers l'arrière quand on vient d'encaisser.
       let lean = 0;
       if (anim === 'punch' || anim === 'strike') lean = ext * 0.12;
-      if (anim === 'kick') lean = -ext * 0.25;
       if (anim === 'charge' || anim === 'rush') lean = ext * 0.4;
       if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.2 * ext : 0.25 * ext;
       if (anim === 'hammer') lean = f.stateFrame <= move.startup ? -0.15 * ext : 0.4 * ext;
       if (anim === 'grab' || anim === 'wave') lean = 0.25 * ext;
       if (anim === 'plant') lean = 0.3 * ext;
-      if (f.state === 'hitstun' && !f.dizzy) lean = -0.3 * (1 - f.stateFrame / f.hitstunFrames);
-
-      // Toupie : le corps tourne sur lui-même pendant l'impact.
-      body.rotation.y = anim === 'spin' && f.stateFrame > move.startup ? activeProgress * Math.PI * 4 : 0;
+      if (f.state === 'hitstun' && !f.dizzy && f.react?.level !== 'body') lean = -0.15 * (1 - f.stateFrame / f.hitstunFrames);
 
       // Au sol : couché sur le dos, puis on se relève à la fin.
       let lying = 0;
@@ -217,6 +219,16 @@ export function createFighterView(scene) {
         });
         smoothPose(dt, attacking || f.state === 'dodge' ? 55 : 28);
       }
+
+      // Toupie ou coup de pied retourné : le corps tourne sur lui-même. Si le coup est interrompu
+      // (ou enchaîné), il finit de se retourner en douceur au lieu de sauter d'un coup.
+      const turn = anim === 'spin' && f.stateFrame > move.startup ? activeProgress * Math.PI * 4 : (fig?.turn ?? 0);
+      if (f.attack !== turning) {
+        turning = f.attack;
+        turnLeft = shortAngle(body.rotation.y - turn);
+      }
+      turnLeft *= Math.exp(-22 * dt);
+      body.rotation.y = turn + turnLeft;
 
       // Onde de choc
       shockRing.visible = anim === 'slam' && inActive;

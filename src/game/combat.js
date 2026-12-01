@@ -164,12 +164,32 @@ function checkHit(attacker, target) {
     isSuper: attack.name === 'super',
     comboStep: attack.comboStep,
     counter: attack.counter,
+    arm: attack.arm,
+    push: attack.name === 'heavyKick' ? kickPush(attack) : attack.arm,
     lastOfRafale: attack.move.hits ? attack.hitCount >= attack.move.hits : false,
     from: { x: attacker.pos.x, z: attacker.pos.z },
     block: target.state === 'block',
     blockFrame: target.stateFrame,
     projectile: false,
   };
+}
+
+// Un pied circulaire de la jambe gauche (1) balaie vers la droite de l'attaquant, donc
+// pousse la tête de la cible vers SA gauche (1). Pareil pour le retourné : il tourne du côté
+// de la jambe qui frappe, et le talon balaie dans l'autre sens. Le pied sauté pousse tout droit.
+function kickPush({ style, leg }) {
+  if (style === 'jump') return 0;
+  return style === 'spin' ? -leg : leg;
+}
+
+// Comment le corps réagit (affichage seulement). level : où le coup arrive ('head', 'body'
+// ou 'legs'). side : vers où part la tête (1 = à SA gauche, -1 = à sa droite, 0 = en arrière).
+// Les deux sont face à face : un coup du bras droit (-1) arrive sur la gauche de la cible
+// et pousse sa tête vers la droite (-1).
+function bodyReaction(move, side, damage) {
+  const height = move.height ?? 1.1;
+  const level = move.legs || height < 0.8 ? 'legs' : height < 1.2 ? 'body' : 'head';
+  return { level, side: side ?? 0, power: Math.max(0.25, Math.min(1, damage / 18)) };
 }
 
 // Applique un coup qui a touché la cible.
@@ -300,6 +320,8 @@ function applyHit(target, info) {
   target.hitFlash = 8;
   target.sinceHit = 0;
   target.counterTimer = 0; // touché : contre perdu
+  target.react = bodyReaction(move, info.push, damage);
+  target.reactFrame = 0;
   gainSuper(target, damage * METERS.superGainTaken);
   if (!info.isSuper) gainSuper(attacker, damage * METERS.superGainDealt * attacker.char.passive.superRate);
 

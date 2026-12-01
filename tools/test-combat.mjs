@@ -15,6 +15,7 @@ const S = await server.ssrLoadModule('/src/net/sync.js');
 const P = await server.ssrLoadModule('/src/render/fightPoses.js');
 const V = await server.ssrLoadModule('/src/render/fighterView.js');
 const THREE = await server.ssrLoadModule('three');
+const Cam = await server.ssrLoadModule('/src/render/cameraMath.js');
 const { DIFFICULTIES, createBot } = await server.ssrLoadModule('/src/ai/bot.js');
 const { createTrainer, dodgeArrow, TRAINING_LEVELS } = await server.ssrLoadModule('/src/ui/coach.js');
 
@@ -790,7 +791,7 @@ test('l’ordi ne feinte jamais, à aucun niveau, et ses coups forts partent bie
 
 console.log('Fluidité des coups forts');
 // Suit le pied (ou le poing) image par image avec le vrai affichage, sans le déplacement du perso.
-function limbSpeeds(key, delay, backing) {
+function limbSpeeds(key, delay, backing, style = null, leg = 1) {
   const realNow = performance.now;
   let clock = 1000;
   performance.now = () => clock;
@@ -805,12 +806,13 @@ function limbSpeeds(key, delay, backing) {
     let last = null;
     for (let i = 0; i < 100; i++) {
       w.step(i < 14 ? press(key, i) : NONE, backing ? { moveX: 0.45, moveZ: 0 } : NONE);
+      if (style && w.a.attack?.move.isHeavy) Object.assign(w.a.attack, { style, leg });
       clock += 1000 / 60;
       view.update(w.a, 1);
       scene.updateMatrixWorld(true);
       if (!w.a.attack?.move.isHeavy) continue;
       const g = view.figure;
-      const limb = key === 'kick' ? g.legs[1].foot : g.arms.find((m) => m.side === w.a.attack.arm).hand;
+      const limb = key === 'kick' ? g.legs.find((l) => l.side === w.a.attack.leg).foot : g.arms.find((m) => m.side === w.a.attack.arm).hand;
       const pos = limb.getWorldPosition(new THREE.Vector3());
       pos.x -= w.a.pos.x;
       if (last) {
@@ -825,11 +827,12 @@ function limbSpeeds(key, delay, backing) {
   }
 }
 test('coups forts : le membre ne se fige jamais, ne saute pas, et le perso n’avance pas par à-coups', () => {
-  for (const key of ['punch', 'kick']) {
+  const cases = [['punch', null, 1], ...M.KICK_STYLES.heavyKick.flatMap((s) => [['kick', s, 1], ['kick', s, -1]])];
+  for (const [key, style, leg] of cases) {
     for (const delay of DELAYS) {
       for (const backing of [false, true]) {
-        const name = `${key}, délai ${delay}, adversaire ${backing ? 'qui recule' : 'immobile'}`;
-        const { speeds, advance } = limbSpeeds(key, delay, backing);
+        const name = `${key} ${style ?? ''} ${leg}, délai ${delay}, adversaire ${backing ? 'qui recule' : 'immobile'}`;
+        const { speeds, advance } = limbSpeeds(key, delay, backing, style, leg);
         let run = 0;
         for (const s of speeds.filter((x) => x.windup && x.frame > 2)) {
           run = s.v < 0.008 ? run + 1 : 0;
@@ -1014,6 +1017,404 @@ test('tenir la flèche dès le début, puis appuyer 0,35 s après le bon moment 
   assert.equal(failed.length, 0, `${failed.length} ratés sur ${total} : ${failed.slice(0, 4).join(' | ')}`);
 });
 
+console.log('Caméras');
+const KEYS8 = { '→': [1, 0], '↘': [1, 1], '↓': [0, 1], '↙': [-1, 1], '←': [-1, 0], '↖': [-1, -1], '↑': [0, -1], '↗': [1, -1] };
+test('caméra télé : les directions ne changent pas ; écran -> arène -> écran revient au même', () => {
+  for (const [x, z] of Object.values(KEYS8)) {
+    const tv = Cam.screenToWorld(x, z, Cam.TV_YAW);
+    assert.ok(Math.hypot(tv.x - x, tv.z - z) < 1e-9);
+    for (let yaw = -4; yaw < 7; yaw += 0.37) {
+      const w = Cam.screenToWorld(x, z, yaw);
+      const back = Cam.worldToScreen(w.x, w.z, yaw);
+      assert.ok(Math.hypot(back.x - x, back.z - z) < 1e-9);
+      assert.ok(Math.abs(Math.hypot(w.x, w.z) - Math.hypot(x, z)) < 1e-9);
+    }
+  }
+});
+test('caméra épaule : haut = vers l’adversaire, droite = à droite du perso', () => {
+  for (let k = 0; k < 16; k++) {
+    const yaw = (k / 16) * Math.PI * 2;
+    const up = Cam.screenToWorld(0, -1, yaw);
+    assert.ok(Math.hypot(up.x - Math.sin(yaw), up.z - Math.cos(yaw)) < 1e-9);
+    // la gauche d'un perso qui regarde vers yaw est (cos yaw, -sin yaw)
+    const right = Cam.screenToWorld(1, 0, yaw);
+    assert.ok(Math.hypot(right.x + Math.cos(yaw), right.z - Math.sin(yaw)) < 1e-9);
+  }
+});
+test('caméra épaule : tenir « droite » tourne autour de l’adversaire sans s’en éloigner', () => {
+  const w = arena({ gap: 2 });
+  let yaw = Math.PI / 2;
+  let turned = 0;
+  let last = yaw;
+  let far = 0;
+  for (let i = 0; i < 180; i++) {
+    const { x, z } = Cam.screenToWorld(1, 0, Cam.controlYaw(yaw, w.a.pos, w.b.pos));
+    w.step({ moveX: x, moveZ: z });
+    const wanted = Cam.bearingTo(w.a.pos, w.b.pos);
+    yaw = Cam.turnYaw(yaw, wanted, 1 / 60);
+    turned += Math.abs(F.angleDiff(last, yaw));
+    last = yaw;
+    far = Math.max(far, Math.hypot(w.a.pos.x - w.b.pos.x, w.a.pos.z - w.b.pos.z));
+  }
+  assert.ok(turned > Math.PI, `tourné de ${((turned * 180) / Math.PI).toFixed(0)}°`);
+  assert.ok(far < 2.6, `éloigné jusqu'à ${far.toFixed(1)} m`);
+});
+test('caméra épaule : la flèche du coach, tenue dès le début, donne un contre (16 positions)', () => {
+  const failed = [];
+  let total = 0;
+  for (let k = 0; k < 16; k++) {
+    for (const [key, arm] of [['punch', 1], ['punch', -1], ['kick', 0]]) {
+      for (const delay of DELAYS) {
+        const ang = (k / 16) * Math.PI * 2;
+        const w = arena();
+        w.a.heavyDelay = delay;
+        Object.assign(w.a.pos, { x: Math.sin(ang) * 1.6, z: Math.cos(ang) * 1.6 });
+        Object.assign(w.b.pos, { x: 0, z: 0 });
+        w.a.facing = ang + Math.PI;
+        w.b.facing = ang;
+        let yaw = ang;
+        let dir = null;
+        let seen = 0;
+        for (let i = 0; i < 120 && !w.events.length; i++) {
+          const heavy = w.a.attack?.move.isHeavy;
+          if (heavy && key === 'punch') w.a.attack.arm = arm;
+          if (heavy) seen++;
+          const up = Cam.controlYaw(yaw, w.b.pos, w.a.pos);
+          if (seen === 4) dir = KEYS8[dodgeArrow(w.b, w.a, { evade: w.a.attack.move.evade, arm: w.a.attack.arm }, up)];
+          const move = dir ? Cam.screenToWorld(dir[0], dir[1], up) : { x: 0, z: 0 };
+          w.step(i < 16 ? press(key, i) : NONE, { moveX: move.x, moveZ: move.z, dodgePressed: seen === 20 });
+          yaw = Cam.turnYaw(yaw, Cam.bearingTo(w.b.pos, w.a.pos), 1 / 60);
+        }
+        total++;
+        const e = w.events[0];
+        if (e?.type !== 'dodge' || !e.counter) failed.push(`${key} ${arm} délai ${delay} position ${k} : ${e?.type} ${e?.counter}`);
+      }
+    }
+  }
+  assert.equal(failed.length, 0, `${failed.length} ratés sur ${total} : ${failed.slice(0, 4).join(' | ')}`);
+});
+test('caméra épaule : si l’adversaire passe derrière nous, les commandes ne s’inversent pas d’un coup', () => {
+  const me = { x: 0, z: 0 };
+  let last = null;
+  for (let a = -Math.PI; a <= Math.PI; a += 0.02) {
+    const opp = { x: Math.sin(a) * 2, z: Math.cos(a) * 2 };
+    const up = Cam.controlYaw(0, me, opp);
+    if (Math.abs(a) < 0.6) assert.ok(Math.abs(up - a) < 1e-6); // devant : on vise l'adversaire
+    if (Math.abs(a) > 1.25) assert.ok(Math.abs(up) < 1e-6); // derrière : on suit la caméra
+    if (last !== null) assert.ok(Math.abs(up - last) < 0.12, `saut à ${a.toFixed(2)}`);
+    last = up;
+  }
+});
+test('caméra épaule : elle tourne sans à-coups et prend le chemin le plus court', () => {
+  let yaw = 3;
+  for (let i = 0; i < 120; i++) {
+    const next = Cam.turnYaw(yaw, -3, 1 / 60);
+    assert.ok(next >= yaw && next - yaw <= 4 / 60 + 1e-9);
+    yaw = next;
+  }
+  assert.ok(Math.abs(F.angleDiff(yaw, -3)) < 0.02);
+});
+test('caméra épaule : on voit toujours les deux combattants, et notre tête ne cache pas l’adversaire', () => {
+  const problems = [];
+  let checked = 0;
+  for (const aspect of [16 / 9, 812 / 375]) {
+    const cam = new THREE.PerspectiveCamera(58, aspect, 0.1, 200);
+    for (const [mx, mz] of [[0, 0], [9.5, 0], [0, -9.5], [9.5, 9.5], [-9.5, 9.5], [-9.5, -9.5]]) {
+      for (const dist of [1, 1.4, 2, 3.5, 6, 10]) {
+        for (let k = 0; k < 12; k++) {
+          const yaw = (k / 12) * Math.PI * 2;
+          const me = { x: mx, z: mz };
+          const opp = { x: mx + Math.sin(yaw) * dist, z: mz + Math.cos(yaw) * dist };
+          if (Math.abs(opp.x) > 9.5 || Math.abs(opp.z) > 9.5) continue;
+          checked++;
+          const pose = Cam.shoulderPose(me, opp, yaw);
+          cam.position.set(pose.position.x, pose.position.y, pose.position.z);
+          cam.lookAt(pose.target.x, pose.target.y, pose.target.z);
+          cam.updateMatrixWorld(true);
+          const name = `(${mx}, ${mz}) distance ${dist}, angle ${k * 30}°, écran ${aspect.toFixed(1)}`;
+          for (const [who, p] of [['moi', me], ['adversaire', opp]]) {
+            for (const h of [0.1, 1.9]) {
+              const v = new THREE.Vector3(p.x, h, p.z).project(cam);
+              // (nos pieds peuvent dépasser un peu en bas)
+              const low = who === 'moi' && h < 1 ? -1.25 : -0.98;
+              if (Math.abs(v.x) > 0.98 || v.y > 0.98 || v.y < low || v.z > 1) problems.push(`${name} : ${who} hors champ (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
+            }
+          }
+          // Les deux têtes (rayon 0,36 m) ne doivent presque pas se superposer
+          const heads = [me, opp].map((p) => {
+            const center = new THREE.Vector3(p.x, 1.5, p.z);
+            return { dir: center.clone().sub(cam.position).normalize(), size: Math.asin(0.36 / center.distanceTo(cam.position)) };
+          });
+          const gap = heads[0].dir.angleTo(heads[1].dir);
+          const overlap = heads[0].size + heads[1].size - gap;
+          if (overlap > heads[1].size * 0.7) problems.push(`${name} : sa tête est cachée à ${Math.round((100 * overlap) / (2 * heads[1].size))} %`);
+          // Son corps et ses bras non plus ne doivent pas disparaître derrière nous.
+          // (Dans un coin, la caméra est bloquée : on ne vérifie que le milieu de l'arène.)
+          if (mx || mz) continue;
+          const balls = (p) => [[1.5, 0.4], [1, 0.28], [0.75, 0.26], [0.4, 0.2]].map(([y, r]) => ({ c: new THREE.Vector3(p.x, y, p.z), r }));
+          const mine = balls(me);
+          const isHidden = (point) => {
+            const line = new THREE.Line3(cam.position.clone(), point);
+            return mine.some(({ c, r }) => line.closestPointToPoint(c, true, new THREE.Vector3()).distanceTo(c) < r);
+          };
+          const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)); // droite de l'écran
+          const up = new THREE.Vector3(0, 1, 0);
+          const points = balls(opp).flatMap(({ c, r }) => Array.from({ length: 12 }, (_, i) => {
+            const a = (i / 12) * Math.PI * 2;
+            return c.clone().addScaledVector(right, Math.cos(a) * r * 0.8).addScaledVector(up, Math.sin(a) * r * 0.8);
+          }));
+          const part = points.filter(isHidden).length / points.length;
+          if (part > 0.2) problems.push(`${name} : adversaire caché à ${Math.round(part * 100)} %`);
+          for (const s of [-1, 1]) {
+            // le poing armé sur le côté : épaule, coude, main
+            const arm = [[0.3, 1.1], [0.45, 1.15], [0.6, 1.2]].map(([d, y]) => new THREE.Vector3(opp.x, y, opp.z).addScaledVector(right, s * d));
+            if (arm.every(isHidden)) problems.push(`${name} : son bras ${s < 0 ? 'gauche' : 'droit'} (à l'écran) est caché`);
+          }
+        }
+      }
+    }
+  }
+  console.log(`         ${checked} situations vérifiées`);
+  assert.equal(problems.length, 0, `${problems.length} problèmes : ${problems.slice(0, 5).join(' | ')}`);
+});
+
+console.log('Réactions aux coups');
+test('la tête part dans le sens du coup', () => {
+  // un poing du bras droit (-1) pousse la tête vers la droite de la cible (-1), et l'inverse
+  for (const arm of [1, -1]) {
+    const w = arena();
+    for (let i = 0; i < 90 && !w.events.length; i++) {
+      if (w.a.attack?.move.isHeavy) w.a.attack.arm = arm;
+      w.step(i < 16 ? press('punch', i) : NONE);
+    }
+    assert.deepEqual([w.b.react.level, w.b.react.side], ['head', arm]);
+    assert.equal(w.b.react.power, 1);
+  }
+});
+test('coup de pied rapide = les jambes ; petit coup = petite réaction', () => {
+  const kick = arena({ gap: 1.2 });
+  for (let i = 0; i < 30 && !kick.events.length; i++) kick.step({ ...NONE, kickPressed: i === 0 });
+  assert.equal(kick.b.react.level, 'legs');
+  const jab = arena({ gap: 1.2 });
+  for (let i = 0; i < 30 && !jab.events.length; i++) jab.step({ ...NONE, punchPressed: i === 0 });
+  assert.equal(jab.b.react.level, 'head');
+  assert.ok(jab.b.react.power < 0.4);
+});
+test('un coup bloqué ou esquivé ne déclenche pas de réaction', () => {
+  const block = arena();
+  for (let i = 0; i < 90 && !block.events.length; i++) block.step(i < 16 ? press('punch', i) : NONE, { ...NONE, guardHeld: true });
+  assert.equal(block.events[0].type, 'block');
+  assert.equal(block.b.react, null);
+  assert.equal(heavyVsDodge('punch', 0, 0).b.react, null);
+});
+test('la réaction est visible (tête, buste, jambes), douce, et finit par disparaître', () => {
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    for (const react of [
+      { level: 'head', side: 1, power: 1 },
+      { level: 'head', side: -1, power: 1 },
+      { level: 'head', side: 0, power: 1 },
+      { level: 'body', side: 0, power: 1 },
+      { level: 'legs', side: 0, power: 1 },
+    ]) {
+      const name = `${react.level} ${react.side}`;
+      const measure = (withReact) => {
+        const scene = new THREE.Scene();
+        const f = F.createFighter({}, NEUTRAL);
+        const view = V.createFighterView(scene);
+        view.setCharacter(NEUTRAL);
+        for (let i = 0; i < 20; i++) {
+          clock += 1000 / 60;
+          view.update(f, 1);
+        }
+        F.setState(f, 'hitstun');
+        f.hitstunFrames = 60;
+        f.react = withReact ? react : null;
+        f.reactFrame = 0;
+        const heads = [];
+        for (let i = 0; i < 58; i++) {
+          F.bufferInput(f, NONE, dt);
+          F.updateFighter(f, NONE, dt);
+          clock += 1000 / 60;
+          view.update(f, 1);
+          scene.updateMatrixWorld(true);
+          heads.push(view.figure.head.getWorldPosition(new THREE.Vector3()));
+        }
+        return { heads, turn: view.figure.neck.rotation.y };
+      };
+      const a = measure(true).heads;
+      const b = measure(false).heads;
+      const diff = a.map((p, i) => p.distanceTo(b[i]));
+      assert.ok(Math.max(...diff) > 0.08, `${name} : réaction trop petite (${Math.max(...diff).toFixed(3)} m)`);
+      assert.ok(diff.at(-1) < 0.02, `${name} : ne revient pas (${diff.at(-1).toFixed(3)} m)`);
+      for (let i = 1; i < a.length; i++) assert.ok(a[i].distanceTo(a[i - 1]) < 0.25, `${name} : saut à l'image ${i}`);
+    }
+  } finally {
+    performance.now = realNow;
+  }
+});
+
+console.log('Coups de pied variés');
+test('jamais deux fois de suite le même geste, tous sortent, avec les deux jambes', () => {
+  for (const [name, heavy] of [['kick', false], ['heavyKick', true]]) {
+    const w = arena({ gap: 6 });
+    const seen = new Set();
+    const legs = new Set();
+    let last = null;
+    for (let n = 0; n < 60; n++) {
+      w.a.stamina = M.STAMINA.max;
+      w.a.exhausted = false;
+      let attack = null;
+      for (let i = 0; i < 100; i++) {
+        w.step(heavy ? (i < 14 ? press('kick', i) : NONE) : { ...NONE, kickPressed: i === 0 });
+        if (w.a.attack?.name === name) attack = w.a.attack;
+      }
+      assert.ok(attack, `${name} : pas de coup`);
+      assert.notEqual(attack.style, last);
+      last = attack.style;
+      seen.add(attack.style);
+      legs.add(attack.leg);
+    }
+    assert.deepEqual([...seen].sort(), [...M.KICK_STYLES[name]].sort());
+    assert.equal(legs.size, 2);
+  }
+});
+test('le 3ᵉ coup d’un combo au pied est un retourné, et jamais le 2ᵉ', () => {
+  let finishers = 0;
+  for (let n = 0; n < 20; n++) {
+    const w = arena({ gap: 1.1 });
+    const styles = {};
+    for (let i = 0; i < 90; i++) {
+      w.step({ ...NONE, kickPressed: i % 6 === 0 });
+      if (w.a.attack?.name === 'kick') styles[w.a.attack.comboStep] = w.a.attack.style;
+      if (w.a.attack?.comboStep === 3) break;
+    }
+    if (!styles[3]) continue;
+    finishers++;
+    assert.equal(styles[3], 'spin');
+    assert.notEqual(styles[2], 'spin');
+    assert.notEqual(styles[1], styles[2]);
+  }
+  assert.ok(finishers >= 15, `seulement ${finishers} combos complets`);
+});
+test('le geste ne change pas les règles : mêmes dégâts, même image d’impact', () => {
+  for (const [name, heavy] of [['kick', false], ['heavyKick', true]]) {
+    const results = M.KICK_STYLES[name].flatMap((style) => [1, -1].map((leg) => {
+      const w = arena({ gap: 1.3 });
+      let hitAt = null;
+      for (let i = 0; i < 100 && !w.events.length; i++) {
+        w.step(heavy ? (i < 14 ? press('kick', i) : NONE) : { ...NONE, kickPressed: i === 0 });
+        if (w.a.attack?.name === name) Object.assign(w.a.attack, { style, leg });
+        hitAt = i;
+      }
+      assert.ok(w.events.length, `${name} ${style} ne touche pas`);
+      return `${hitAt} ${w.b.health} ${w.events[0].type} ${w.b.state}`;
+    }));
+    assert.equal(new Set(results).size, 1, results.join(' | '));
+  }
+});
+// Joue un coup de pied dans le vide avec le vrai affichage, dans le style demandé.
+function filmKick(name, style, leg, char, onFrame) {
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    const scene = new THREE.Scene();
+    const w = arena({ gap: 6 });
+    w.a.char = char;
+    const view = V.createFighterView(scene);
+    view.setCharacter(char);
+    const heavy = name === 'heavyKick';
+    for (let i = 0; i < 70; i++) {
+      w.step(heavy ? (i < 14 ? press('kick', i) : NONE) : { ...NONE, kickPressed: i === 0 });
+      if (w.a.attack?.name === name) Object.assign(w.a.attack, { style, leg });
+      clock += 1000 / 60;
+      view.update(w.a, 1);
+      scene.updateMatrixWorld(true);
+      if (w.a.attack?.name === name) onFrame(w, view.figure, w.a.stateFrame, w.a.attack.move);
+    }
+  } finally {
+    performance.now = realNow;
+  }
+}
+test('à l’impact, le pied est devant, à la bonne hauteur, et aussi loin pour tous les gestes', () => {
+  const problems = [];
+  let reference = 0;
+  const { char } = arena().a;
+  for (const name of ['kick', 'heavyKick']) {
+    const reach = {};
+    for (const style of M.KICK_STYLES[name]) {
+      for (const leg of [1, -1]) {
+        let best = -9;
+        let height = 0;
+        filmKick(name, style, leg, char, (w, fig, frame, move) => {
+          if (frame <= move.startup || frame > move.startup + move.active) return;
+          const p = fig.legs.find((l) => l.side === leg).foot.getWorldPosition(new THREE.Vector3());
+          const ahead = (p.x - w.a.pos.x) * Math.sin(w.a.facing) + (p.z - w.a.pos.z) * Math.cos(w.a.facing);
+          if (ahead > best) [best, height] = [ahead, p.y];
+        });
+        reach[`${style} ${leg}`] = `${best.toFixed(2)} m (haut. ${height.toFixed(2)})`;
+        // Pied fort : au moins aussi haut que le circulaire (le geste d'origine, validé)
+        if (style === 'round' && leg === 1) reference = height;
+        const [low, high] = name === 'kick' ? [0.25, 1.1] : [reference - 0.02, 1.8];
+        if (height < low || height > high || best < 0.45) problems.push(`${name} ${style} ${leg} : devant ${best.toFixed(2)}, haut ${height.toFixed(2)}`);
+        reach[`_${style}${leg}`] = best;
+      }
+    }
+    const far = Object.entries(reach).filter(([k]) => k.startsWith('_')).map(([, v]) => v);
+    const shown = Object.entries(reach).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `${k} : ${v}`).join(', ');
+    console.log(`         ${name} → ${shown}`);
+    if (Math.max(...far) - Math.min(...far) > 0.25) problems.push(`${name} : portées trop différentes`);
+  }
+  assert.equal(problems.length, 0, problems.join(' | '));
+});
+test('retourné interrompu : le corps ne saute pas d’un coup', () => {
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    for (const leg of [1, -1]) {
+      for (const stopAt of [6, 9, 11, 13, 20, 99]) {
+        const scene = new THREE.Scene();
+        const w = arena({ gap: 6 });
+        const view = V.createFighterView(scene);
+        view.setCharacter(w.a.char);
+        let last = 0;
+        for (let i = 0; i < 70; i++) {
+          w.step({ ...NONE, kickPressed: i === 0 });
+          if (w.a.attack) Object.assign(w.a.attack, { style: 'spin', leg });
+          if (w.a.attack && w.a.stateFrame === stopAt) Object.assign(w.a, { state: 'free', attack: null, stateFrame: 0, prevFrame: 0 });
+          clock += 1000 / 60;
+          view.update(w.a, 1);
+          const turn = view.figure.root.parent.rotation.y;
+          const step = Math.abs(F.angleDiff(last, turn));
+          assert.ok(step < 1.1, `saut de ${step.toFixed(2)} rad (jambe ${leg}, arrêt à ${stopAt}, image ${i})`);
+          last = turn;
+        }
+        assert.ok(Math.abs(F.angleDiff(last, 0)) < 0.05, `reste tourné de ${last.toFixed(2)}`);
+      }
+    }
+  } finally {
+    performance.now = realNow;
+  }
+});
+test('en ligne : le geste et la jambe voyagent, et une photo incomplète ne casse rien', () => {
+  for (const style of [...M.KICK_STYLES.kick, undefined, 'nimporte', 'round']) {
+    const w = arena({ gap: 6 });
+    w.step({ ...NONE, kickPressed: true });
+    Object.assign(w.a.attack, { style, leg: -1 });
+    const copy = F.createFighter({}, w.a.char);
+    const photo = JSON.parse(JSON.stringify(S.serializeFighter(w.a)));
+    S.applyFighter(copy, photo);
+    if (M.KICK_STYLES.kick.includes(style)) assert.deepEqual([copy.attack.style, copy.attack.leg], [style, -1]);
+    else assert.ok(M.KICK_STYLES.kick.includes(copy.attack.style));
+    photo.a = photo.a.slice(0, 6); // ancienne photo, sans geste ni jambe
+    S.applyFighter(copy, photo);
+    assert.ok(M.KICK_STYLES.kick.includes(copy.attack.style) && Math.abs(copy.attack.leg) === 1);
+  }
+});
 console.log('En ligne');
 test('les commandes passent toutes', () => {
   const inp = { moveX: 1, moveZ: -0.5, jumpHeld: true, jumpPressed: false, punchPressed: true, kickPressed: false, specialPressed: true, superPressed: false, guardHeld: true, punchHeld: true, kickHeld: false, dodgePressed: true };
@@ -1041,10 +1442,13 @@ test('une photo incomplète ne casse pas l’esquive', () => {
 
 test('la photo transporte l’endurance et les feintes (et résiste aux données absentes)', () => {
   const w = arena();
-  Object.assign(w.a, { stamina: 12.5, exhausted: true, feints: 3 });
+  Object.assign(w.a, { stamina: 12.5, exhausted: true, feints: 3, react: { level: 'body', side: -1, power: 0.5 }, reactFrame: 4 });
   const g = F.createFighter({}, getCharacter('macron'));
   S.applyFighter(g, JSON.parse(JSON.stringify(S.serializeFighter(w.a))));
   assert.deepEqual([g.stamina, g.exhausted, g.feints], [12.5, true, 3]);
+  assert.deepEqual([g.react, g.reactFrame], [{ level: 'body', side: -1, power: 0.5 }, 4]);
+  S.applyFighter(g, { p: [0, 0, 0], re: ['nimporte', 5, 'quoi'] });
+  assert.equal(g.react, null);
   S.applyFighter(g, { p: [0, 0, 0] });
   assert.deepEqual([g.stamina, g.exhausted, g.feints], [100, false, 0]);
 });

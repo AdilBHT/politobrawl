@@ -50,7 +50,7 @@
       <div id="message"></div>
       <div id="coach" role="status"></div>
       <div class="help help-solo">
-        ZQSD : bouger · <b>Espace : esquive</b> · E : sauter · J : poing · K : pied (appui long = coup fort) · Shift : garde · L : spécial · I : super · Échap : pause
+        ZQSD : bouger · <b>Espace : esquive</b> · E : sauter · J : poing · K : pied (appui long = coup fort) · Shift : garde · L : spécial · I : super · C : caméra · Échap : pause
       </div>
       <div class="help help-versus">
         J1 : ZQSD · Espace esquive · E saut · F G H T · R garde &nbsp;|&nbsp; J2 : flèches · Entrée esquive · I saut · K L M O · P garde &nbsp;|&nbsp; Échap : pause
@@ -213,6 +213,7 @@
         <div class="choices column">
           <button type="button" data-action="toggle-sound" class="secondary sound-toggle">Son : activé</button>
           <button type="button" data-action="cycle-quality" class="secondary quality-toggle">Graphismes : auto</button>
+          <button type="button" data-action="toggle-camera" class="secondary camera-toggle">Caméra : télé</button>
           <button type="button" data-action="toggle-props" class="secondary props-toggle">Objets &amp; dangers : oui</button>
           <button type="button" data-action="about" class="secondary">À propos</button>
         </div>
@@ -264,6 +265,7 @@
               <tr><th>Garde</th><td>Shift (maintenir) · Garde</td></tr>
               <tr><th>Spécial</th><td>L · Spécial (jauge violette pleine)</td></tr>
               <tr><th>Super</th><td>I · Super (jauge dorée pleine)</td></tr>
+              <tr><th>Caméra</th><td>C, ou dans Pause et Options : <b>télé</b> (de côté) ou <b>épaule</b> (derrière toi : haut = vers l'adversaire). Toujours télé à 2 joueurs.</td></tr>
               <tr><th>Pause</th><td>Échap · bouton II · Start</td></tr>
               <tr><th>Manette</th><td>stick, A esquive, LB saut, X poing, Y pied, B spécial, RB super, gâchettes garde</td></tr>
             </table>
@@ -294,6 +296,7 @@
         <h2>Pause</h2>
         <div class="choices column">
           <button type="button" data-action="resume">Reprendre</button>
+          <button type="button" data-action="toggle-camera" class="secondary camera-toggle solo-camera">Caméra : télé</button>
           <button type="button" data-action="restart" class="secondary">Recommencer le match</button>
           <button type="button" data-action="howto" class="secondary">Comment jouer</button>
           <button type="button" data-action="options" class="secondary">Options</button>

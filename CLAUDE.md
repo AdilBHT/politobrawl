@@ -255,6 +255,28 @@ Chaque étape donne quelque chose de jouable à tester.
       Simulations : 44-59 % de victoires par perso ; taper sans arrêt gagne ~33 % contre le Président et ~41 % contre
       le Député ; rester en garde ne gagne jamais. Un joueur simulé comme l'utilisateur (0,46 s) esquive ~65 % des coups
       forts du Député, ~82 % du Stagiaire et ~37 % du Président.
-    - Lot 3 : caméra (derrière l'épaule ou style télé : à décider), réactions aux coups ; fissures du papier mâché après 14d.
+    - ✅ **Lot 3, caméra, réactions aux coups et coups de pied variés** (validé le 2026-12-01). **Décision : on garde les deux caméras**
+      (l'utilisateur aime les deux), télé et épaule (touche C en combat, ou bouton « Caméra » dans Pause et Options ; réglage
+      mémorisé, « télé » par défaut). À 2 sur le même écran : toujours la caméra télé.
+      - Calculs dans `src/render/cameraMath.js` (sans affichage, donc testables), mélange des deux caméras dans `scene.js`.
+        Avec la caméra épaule, **haut = vers l'adversaire**. `followView` (`main.js`) convertit les commandes **avant** le
+        moteur (et avant l'envoi en ligne) : les règles ne changent pas. Les flèches du coach suivent aussi la caméra.
+      - Pièges : les commandes visent l'adversaire (`controlYaw`) et non la caméra, qui tourne en retard, sinon
+        tourner autour de lui nous en éloigne (de 2 m à 4,8 m). Tout près, la caméra glisse sur le côté (`near`), sinon on cache
+        40 % de l'adversaire et un de ses bras. La monter n'aide pas.
+      - Réactions (seulement si le coup touche vraiment) : tête qui part dans le sens du coup, corps plié ou jambes qui cèdent
+        (`bodyReaction` dans `combat.js`, `poseReaction` dans `fightPoses.js`), plus fortes si le coup fait plus de dégâts. La caméra épaule
+        penche un peu quand on est touché. Planche : `corps.html?planche=coups`.
+      - **Coups de pied variés** (demande de l'utilisateur) : `KICK_STYLES` (`moves.js`). Rapide : direct, bas, retourné. Fort :
+        circulaire, retourné, sauté. Jambe gauche ou droite, jamais deux fois de suite le même geste, et le coup final d'un combo
+        au pied est toujours un retourné (`pickKick`, `fighter.js`). Gestes : `KICK_KEYS` et `poseKick` (`fightPoses.js`) ;
+        `fig.turn` = de combien le corps tourne, appliqué par `fighterView.js`. **Seul le dessin change** (mêmes règles, même esquive) :
+        384 matchs rejoués avec les mêmes tirages donnent exactement les mêmes résultats qu'au lot 2.
+      - **Décision : on garde pour l'instant** le coup fort qui encaisse les coups rapides (`toughFrom`), sans changer ni la
+        règle ni l'affichage. L'utilisateur se demandait si c'était normal. Sans cette règle, taper sans arrêt gagne 97 % des matchs simulés contre le Député et 89 % contre le
+        Président (au lieu de 38 % et 34 %) ; protégé à partir de l'image 10 au lieu de 6 : 64 % et 57 %. Ce qui trompe : `poseReaction`
+        fait quand même bouger sa tête quand il encaisse. Piste s'il en reparle : mieux le montrer (tête qui ne bouge plus, son
+        plus sourd), sans effet lumineux.
+      - Fissures du papier mâché : après 14d.
       K.O. compté : idée à décider.
     - Lot 4 : un style de défense par perso, ordi plus malin, équilibrage, mode en ligne.

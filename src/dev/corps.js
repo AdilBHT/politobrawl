@@ -32,8 +32,8 @@ const makeFighter = (speed = 0, state = 'free') => ({
   state, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 10, attack: { comboStep: 1, arm: -1 },
   guardFlash: 0, parryFlash: false, dodge: null,
 });
-const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, dodge = null, stamina = 100, exhausted = false }) =>
-  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), dodge, stamina, exhausted, stateFrame: frame ?? 10 }, {
+const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, kick = null, leg = 1, dodge = null, stamina = 100, exhausted = false, react = null }) =>
+  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), attack: { comboStep: 1, arm: -1, style: kick, leg }, dodge, stamina, exhausted, react, reactFrame: 3, stateFrame: frame ?? 10 }, {
     attacking: !!anim, anim, ext: 1, activeProgress: 0.5, move: frame !== null ? MOVES[anim] : { startup: -1, teleport: { frame: 0 } }, t, runPhase, celebrate,
   });
 
@@ -52,7 +52,6 @@ function drawSheet() {
   const fightRows = [
     { label: 'Garde', turn: 0.6, t: 1, state: 'block' },
     { label: 'Poing', turn: 1.1, t: 1, anim: 'punch' },
-    { label: 'Pied', turn: 1.1, t: 1, anim: 'kick' },
     { label: 'Garde (face)', turn: 0, t: 1, state: 'block' },
     { label: 'Garde fatiguée', turn: 0, t: 1, state: 'block', stamina: 20 },
     { label: 'Garde épuisée', turn: 0.6, t: 1, state: 'block', stamina: 5, exhausted: true },
@@ -66,13 +65,19 @@ function drawSheet() {
     { label: 'Poing fort : arme', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 14 },
     { label: 'Poing fort : revient', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 24 },
     { label: 'Poing fort : touche', turn: 0.9, t: 1, anim: 'heavyPunch', frame: 29 },
-    { label: 'Pied fort : arme', turn: 1.0, t: 1, anim: 'heavyKick', frame: 13 },
-    { label: 'Pied fort : revient', turn: 1.0, t: 1, anim: 'heavyKick', frame: 22 },
-    { label: 'Pied fort : touche', turn: 0.6, t: 1, anim: 'heavyKick', frame: 28 },
     { label: 'Charge', turn: 1.1, t: 1, anim: 'charge' },
     { label: 'Massue', turn: 1.1, t: 1, anim: 'hammer' },
-    { label: 'Touché', turn: 0.6, t: 1, state: 'hitstun' },
+    { label: 'Tête vers sa gauche', turn: 0, t: 1, state: 'hitstun', react: { level: 'head', side: 1, power: 1 } },
+    { label: 'Tête vers sa droite', turn: 0, t: 1, state: 'hitstun', react: { level: 'head', side: -1, power: 1 } },
+    { label: 'Coup au ventre', turn: 1.1, t: 1, state: 'hitstun', react: { level: 'body', side: 0, power: 1 } },
+    { label: 'Coup dans les jambes', turn: 0.6, t: 1, state: 'hitstun', react: { level: 'legs', side: 0, power: 1 } },
     { label: 'K.O.', turn: 0.3, t: 1, state: 'ko' },
+    // Coups de pied : chaque geste, avant l'impact et à l'impact
+    ...['direct', 'low', 'spin'].flatMap((kick) =>
+      [['part', 8], ['touche', 12]].map(([step, frame]) => ({ label: `Pied ${kick} : ${step}`, turn: 1.1, t: 1, anim: 'kick', kick, frame }))),
+    ...['round', 'spin', 'jump'].flatMap((kick) =>
+      [['arme', 11], ['revient', 21], ['touche', 28]].map(([step, frame]) => ({ label: `Fort ${kick} : ${step}`, turn: 1.1, t: 1, anim: 'heavyKick', kick, frame }))),
+    { label: 'Fort spin, jambe droite', turn: 1.1, t: 1, anim: 'heavyKick', kick: 'spin', leg: -1, frame: 28 },
   ];
   const bodyRows = [
     { label: 'Repos', turn: 0, t: 0.4 },
@@ -99,7 +104,7 @@ function drawSheet() {
       // La cadence du perso est compensée : tout le monde est au même moment du pas
       const runPhase = (row.phase ?? 0) / (fig.motion?.gait.cadence ?? 1);
       pose(fig, { ...row, runPhase });
-      fig.root.rotation.y = row.turn;
+      fig.root.rotation.y = row.turn + fig.turn;
       camera.position.set(0, 0, 8);
       scene.overrideMaterial = row.shadow ? shadowMat : null;
       renderer.render(scene, camera);
