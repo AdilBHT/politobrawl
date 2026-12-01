@@ -30,8 +30,13 @@ ressenti des combats, **jamais** ses images, son nom, ses textes ou ses personna
 - **Manche** de 60 secondes. Gagne la manche celui qui met l'autre KO (barre de vie à 0) ou qui a le plus de vie à la fin du temps.
 - **Match** en 2 manches gagnantes.
 - Temps écoulé à égalité de vie, ou double K.O. : chacun gagne la manche.
-- **Coups de poing** et **coups de pied**. 3 coups enchaînés = **combo** : pour enchaîner, le coup précédent doit avoir touché (ou été bloqué). Le 3ᵉ coup (« coup final ») fait +40 % de dégâts, met au sol et casse la garde.
-- **Garde** (maintenir) : bloque tous les dégâts (sauf le coup final, qui la casse et étourdit). En garde, on se tourne automatiquement vers l'adversaire. Garde levée au dernier moment (≤ 8 frames avant l'impact) = **parade parfaite** : l'attaquant est étourdi.
+- **Coups rapides** (appui court sur poing ou pied) : trop rapides pour être esquivés par réflexe, on les bloque. 3 coups enchaînés = **combo** : pour enchaîner, le coup précédent doit avoir touché (ou été bloqué). Le 3ᵉ coup (« coup final ») fait +40 % de dégâts, met au sol et casse la garde. Le pied rapide vise les jambes : on peut sauter par-dessus.
+- **Coups forts** (appui long) : temps pour les voir venir : **1 s** face au Stagiaire (et au début de l'Entraînement), **0,9 s** face au Député, **0,7 s** face au Président, à 2 et en ligne (`heavyDelay` dans `bot.js`). L'attaquant avance en les armant. On peut encore les interrompre au tout début ; ensuite, ils **encaissent les coups rapides** (`toughFrom`), sinon il serait plus simple d'interrompre que d'esquiver. Impossibles à parer, et 25 % des dégâts passent à travers la garde (sans mettre K.O.).
+- **Esquive** = **un seul bouton. Le bon MOMENT évite le coup, la bonne DIRECTION donne le contre** (champ `evade`). Se tromper de direction, ou ne pas en donner, évite quand même le coup. La direction déjà tenue compte, sans la lâcher : sur le côté (poings), vers lui = on se baisse (pied fort, toupie), à l'opposé = on recule (pied rapide, saisie). Marge : 0,4 à 0,5 s selon le niveau contre un coup fort (plus il est lent à s'armer, plus elle est large : `slowRatio`), bien plus courte contre un coup rapide (`protectQuick`). Les attaques au ras du sol ne s'esquivent pas : il faut sauter. Une esquive ratée laisse à découvert (+25 % de dégâts) ; si on la répète trop vite, elle protège moins.
+- **Le bon moment se voit sur le corps** (aucun effet par-dessus : l'utilisateur ne veut **ni cercle, ni poings qui brillent, ni bouclier**). 1) Il **arme** : le bras ou la jambe part loin derrière. 2) Il **s'élance**, bouche ouverte : il se ramasse (poing) ou lève le genou (pied). **Dès qu'il s'élance, appuyer évite le coup** (`dodgeOpensAt` dans `moves.js`, garanti par les tests). Un petit son aide en Entraînement et contre le Stagiaire.
+- **Contre** : 0,75 s pour lancer un poing ou un pied plus rapide et plus fort (annoncé par « À TOI ! »). Contre un poing, il faut passer du côté **extérieur** du bras qui frappe. **Esquive parfaite** (bonne direction, 0,2 s avant l'impact au plus) : ralenti, et contre encore plus fort. Esquiver une onde ne donne pas de contre.
+- **Garde** (maintenir) : les **poings devant le visage, sans bouclier**. Elle bloque les coups rapides (sauf le coup final, qui la casse et étourdit) et on se tourne vers l'adversaire. Garde levée au dernier moment (≤ 8 frames avant l'impact) = **parade parfaite** contre un coup rapide : l'attaquant est étourdi.
+- **Face à face** : près de l'adversaire, on ne lui tourne plus le dos. Tout près, des pas de boxeur (plus lents de côté et en reculant).
 - Au sol : on ne peut pas être frappé, puis on se relève invincible un court instant.
 - **Coup spécial** : propre à chaque perso, se recharge avec le temps.
 - **Super** : jauge qui se remplit quand on donne ET quand on reçoit des coups ; à 100 %, on peut lancer son super.
@@ -67,13 +72,14 @@ Lieux français reconnaissables (ex. : Assemblée nationale, plateau télé, mar
 Plus tard : objets cassables, objets à ramasser comme armes, zones dangereuses signalées au sol.
 
 ### Commandes
-- **Clavier** : ZQSD ou flèches = bouger · Espace = sauter · J = poing · K = pied · L = spécial · I = super · Shift = garde · Échap = pause.
+- **Clavier** : ZQSD ou flèches = bouger · **Espace = esquiver** · E = sauter · J = poing · K = pied · L = spécial · I = super · Shift = garde · Échap = pause.
+  **Garder poing ou pied appuyé = coup fort** (pareil au doigt, à la manette et à 2).
   (ZQSD car clavier AZERTY ; on acceptera aussi WASD.)
-- **Mobile (paysage)** : joystick virtuel à gauche ; boutons Poing, Pied, Saut, Spécial, Super, Garde à droite.
-- **Manette** (Gamepad API) : stick ou croix = bouger · A = saut · X = poing · Y = pied · B = spécial · RB = super · LB / gâchettes = garde · Start = pause. Les menus se pilotent aussi à la manette.
+- **Mobile (paysage)** : joystick virtuel à gauche ; boutons Esquive (le plus gros), Poing, Pied, Saut, Spécial, Super, Garde à droite.
+- **Manette** (Gamepad API) : stick ou croix = bouger · A = esquive · LB = saut · X = poing · Y = pied · B = spécial · RB = super · gâchettes = garde · Start = pause. Les menus se pilotent aussi à la manette.
 - **2 joueurs, clavier partagé** (dispositions dans `src/input/keyboard.js`, codes physiques, étiquettes AZERTY) :
-  - J1 : ZQSD · Espace saut · F poing · G pied · H spécial · T super · R garde
-  - J2 : flèches · Entrée saut · K poing · L pied · M spécial · O super · P garde (ou pavé numérique 0/1/2/3/5/+)
+  - J1 : ZQSD · Espace esquive · E saut · F poing · G pied · H spécial · T super · R garde
+  - J2 : flèches · Entrée esquive · I saut · K poing · L pied · M spécial · O super · P garde (ou pavé numérique : 0 esquive, 4 saut, 1/2/3/5/+)
   - 1 manette → J2 ; 2 manettes → une par joueur. Sur téléphone : J1 au doigt, J2 avec une manette.
 
 ## Règles satire (vrais noms)
@@ -123,7 +129,7 @@ Chaque étape donne quelque chose de jouable à tester.
 1. ✅ **Arène vide** : sol 3D, lumière, caméra. Un perso (capsule) qui marche et saute au clavier.
    Réglages du mouvement dans `TUNING` en haut de `src/fighters/fighter.js`.
 2. ✅ **Deux combattants** : un 2ᵉ perso immobile (punching-ball), poing et pied, barres de vie, recul quand on touche.
-   Coups réglables dans `src/fighters/moves.js` ; touche H = afficher les zones de frappe.
+   Coups réglables dans `src/fighters/moves.js` (`MOVES`, `HOLD`, `DODGE`, `COUNTER`) ; touche H = afficher les zones de frappe.
 3. ✅ **Contrôles mobiles** : joystick virtuel + boutons, mode paysage, test sur téléphone.
    `src/input/touch.js` (joystick flottant + boutons) ; `src/input/input.js` fusionne clavier et tactile.
    Ajouter les boutons Garde / Spécial / Super dans `BUTTONS` quand ces actions existeront.
@@ -205,4 +211,35 @@ Chaque étape donne quelque chose de jouable à tester.
     - 14c. Alléger les figurines (environ 70 000 à 85 000 triangles contre 11 000 avant), tester sur un vrai téléphone.
     - 14d. Passer le jeu en style carnaval (combats, portraits, étoiles au-dessus de la tête…).
     - 14e. Arènes et interface assorties.
+    Garde, esquives et coups forts des deux styles : voir l'étape 15. Planche des coups en style dessin animé :
+    `corps.html?planche=coups&style=toon`.
     **Photos** : dans `photos/`, ignoré par git. Ne jamais les publier (dépôt public). Licences libres seulement.
+15. **Refonte du combat, façon boxe** (en cours ; le lot 1 est passé avant 14c). Demande : de vraies esquives qui ont
+    une vraie valeur, une garde avec les mains, un jeu plus riche.
+    - ✅ **Lot 1, le cœur** (validé le 2026-12-01 ; l'utilisateur trouve le jeu **plus fun**) : coups rapides / coups forts, esquives, contres, garde avec les
+      poings, face à face, caméra plus proche. La 1ʳᵉ version (garde + direction, 0,4 s pour réagir) a été
+      **refusée : l'utilisateur n'avait réussi aucune esquive**. **On ne valide que s'il réussit facilement ses esquives.**
+      Les touches lui vont ; le cercle et les lueurs lui déplaisaient, ils ont été retirés.
+      Règles dans `fighter.js` et `combat.js` (`dodgeCue` = quand appuyer), poses dans `src/render/fightPoses.js`
+      (`windupPhases` = les deux temps d'un coup fort).
+      - **Entraînement sans fin** (pas de chrono, la vie remonte, ni objets ni dangers) : `src/ai/sparring.js` s'approche et ne donne que des
+        coups forts au début. `src/ui/coach.js` suit le joueur : 6 vitesses, les 3 dernières sont celles du Stagiaire, du Député et du Président (3 réussites = plus vite, un raté enlève un
+        point, 2 ratés d'affilée = plus lent), « trop tôt / trop tard », et la flèche à tenir à partir de la vitesse 3.
+        Le temps ralentit seulement pendant que le coup arrive (`timeScale` dans `loop.js`).
+      - **Ordi** (`bot.js`) : beaucoup de coups forts, armés à mi-distance ou après un pas en arrière (on les voit venir).
+      - Direction : `trackPush` (`fighter.js`) la calcule selon la place de l'adversaire **au début du coup fort**.
+        Sans ça, tenir la flèche fait courir le perso, et « sur le côté » devient « à l'opposé » (80 contres ratés sur 96).
+      - Pièges : dans `figure.js`, le bras `R` (side = +1) est le bras **gauche** du perso. L'élan d'un coup fort
+        s'arrête au contact, sinon l'adversaire pousse le joueur jusqu'au mur.
+      - En ligne : changer le numéro dans `PREFIX` (`net/online.js`) quand les règles changent, pour que deux
+        versions publiées différentes ne se rencontrent pas.
+      - Tests : `node tools/test-combat.mjs`. **Toujours imiter un vrai joueur** (il réagit 0,3 à 0,5 s après le signal
+        et tient la direction longtemps), pas seulement un appui parfait. **Mesure réelle** : avec 0,7 s, l'utilisateur réussissait environ 1 esquive sur 3
+        contre le Député, comme un joueur simulé qui appuie en ~0,46 s. Le Député a été réglé pour que ce joueur
+        en réussisse un peu plus d'1 sur 2 (56 %). Simulations : 38-60 % de victoires par perso
+        (Député et Président). Taper sans arrêt gagne environ 50 % des matchs contre le Président ; en esquivant aussi
+        les coups forts, plus de 90 % (joueur simulé très régulier) : à revoir au lot 4.
+    - Lot 2 : endurance, usure de la garde, feintes.
+    - Lot 3 : caméra (derrière l'épaule ou style télé : à décider), réactions aux coups ; fissures du papier mâché après 14d.
+      K.O. compté : idée à décider.
+    - Lot 4 : un style de défense par perso, ordi plus malin, équilibrage, mode en ligne.

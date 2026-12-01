@@ -16,6 +16,7 @@ import { buildSculptedHair } from './hair.js';
 import { buildGlasses } from './glasses.js';
 import { buildCarnivalBody } from './body.js';
 import { createMotion, poseBody, poseVictory } from './motion.js';
+import { findGuardSpots, poseDodge, poseGuard, poseHeavyKick, poseHeavyPunch, sideSteps } from './fightPoses.js';
 
 const HIP_Y = 0.74; // hauteur du bassin
 const CARNIVAL_HEAD_SCALE = 1.3; // les grosses têtes de carnaval sont… grosses
@@ -335,9 +336,12 @@ function buildToonBody(look, mats) {
     shin.position.y = -0.15;
     knee.add(shin);
     const shoe = mesh(new THREE.BoxGeometry(0.15, 0.09, 0.27), mats.shoe, { outline: 0.015 });
-    shoe.position.set(0, -0.31, 0.05);
-    knee.add(shoe);
-    legs.push({ side, hip, knee });
+    shoe.position.set(0, 0, 0.05);
+    const foot = new THREE.Group(); // pivote à la cheville
+    foot.position.y = -0.31;
+    foot.add(shoe);
+    knee.add(foot);
+    legs.push({ side, hip, knee, foot });
   }
 
   return { root, hips, torso, neck, arms, legs, phone, hipY: HIP_Y, legY: HIP_Y - 0.04, headScale: 1 };
@@ -416,7 +420,7 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style 
   root.scale.setScalar(0.92);
   buildingStyle = 'toon';
 
-  return {
+  const fig = {
     root, hips, torso, neck, head, arms, legs, face, phone, mats,
     hipY: body.hipY,
     legY: body.legY,
@@ -424,6 +428,9 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style 
     // Allure propre au perso (style carnaval) ; null = animations communes
     motion: carnival ? createMotion(look.body) : null,
   };
+  for (const l of legs) l.hipX = l.hip.position.x; // place normale (une esquive les décale)
+  fig.guardSpots = findGuardSpots(fig); // où mettre les poings en garde
+  return fig;
 }
 
 // --- Poses ------------------------------------------------------------------
@@ -441,6 +448,13 @@ export function poseFigure(fig, f, ctx) {
 
   phone.visible = false;
   fig.mats.skin.emissive?.set(0x000000);
+  // Remise à zéro de ce que les esquives et les coups forts déplacent
+  // (rotation.y est laissée : les pages de création s'en servent pour tourner le perso)
+  fig.root.rotation.x = 0;
+  fig.root.rotation.z = 0;
+  fig.hips.position.x = 0;
+  for (const l of legs) l.hip.position.x = l.hipX;
+  for (const a of arms) a.shoulder.scale.setScalar(1);
 
   // Expression de base
   let mood = 'neutral';
@@ -458,7 +472,10 @@ export function poseFigure(fig, f, ctx) {
     }
     for (const l of legs) {
       l.hip.rotation.set(0, 0, l.side * 0.07);
+      l.hip.position.y = fig.legY;
+      l.hip.scale.setScalar(1);
       l.knee.rotation.set(0.12, 0, 0);
+      l.foot.rotation.set(0, 0, 0);
     }
     torso.rotation.set(0, 0, 0);
     neck.rotation.set(0, 0, 0);
@@ -468,8 +485,10 @@ export function poseFigure(fig, f, ctx) {
     if (f.state === 'free' && f.onGround && speed > 0.5) {
       const s = Math.min(1, speed / 7);
       const p = ctx.runPhase;
-      LL.hip.rotation.x = Math.sin(p) * 0.8 * s;
-      RL.hip.rotation.x = -Math.sin(p) * 0.8 * s;
+      const along = ctx.along ?? 1; // part du pas qui se fait vers l'avant (ou l'arrière)
+      LL.hip.rotation.x = Math.sin(p) * 0.8 * s * along;
+      RL.hip.rotation.x = -Math.sin(p) * 0.8 * s * along;
+      sideSteps(fig, p, ctx.across ?? 0, s);
       LL.knee.rotation.x = Math.max(0, Math.sin(p + 1.4)) * 1.2 * s + 0.1;
       RL.knee.rotation.x = Math.max(0, -Math.sin(p + 1.4)) * 1.2 * s + 0.1;
       L.shoulder.rotation.x = -0.9 - Math.sin(p) * 0.5 * s;
@@ -490,18 +509,12 @@ export function poseFigure(fig, f, ctx) {
     }
   }
 
-  // --- Garde ---
+  // --- Garde et esquives (voir fightPoses.js) ---
   if (f.state === 'block') {
-    for (const a of arms) {
-      a.shoulder.rotation.set(-1.25, 0, a.side * -0.35);
-      a.elbow.rotation.set(-2.2, 0, 0);
-    }
-    neck.rotation.x = 0.2;
-    for (const l of legs) {
-      l.hip.rotation.x = -0.25;
-      l.knee.rotation.x = 0.45;
-    }
+    poseGuard(fig, f);
     mood = 'focus';
+  } else if (f.state === 'dodge' && f.dodge) {
+    mood = poseDodge(fig, f);
   }
 
   // --- Coups ---
@@ -518,6 +531,12 @@ export function poseFigure(fig, f, ctx) {
         torso.rotation.y = -arm.side * 0.35 * e;
         break;
       }
+      case 'heavyPunch':
+        mood = poseHeavyPunch(fig, f, ctx);
+        break;
+      case 'heavyKick':
+        mood = poseHeavyKick(fig, f, ctx);
+        break;
       case 'kick':
         RL.hip.rotation.x = -1.5 * e;
         RL.knee.rotation.x = lerp(0.9, 0.1, e);

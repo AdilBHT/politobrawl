@@ -20,6 +20,7 @@ export function createMatch({ hud, onRoundStart, onMatchOver, sfx = () => {} }) 
     round: 1,
     timer: ROUND_SECONDS * 60, // en frames
     wins: [0, 0], // manches gagnées par joueur 1 et joueur 2
+    endless: false, // entraînement : pas de chrono
   };
 
   function startRound() {
@@ -27,7 +28,7 @@ export function createMatch({ hud, onRoundStart, onMatchOver, sfx = () => {} }) 
     m.phaseFrame = 0;
     m.timer = ROUND_SECONDS * 60;
     onRoundStart();
-    hud.setTimer(ROUND_SECONDS);
+    hud.setTimer(m.endless ? '∞' : ROUND_SECONDS);
     hud.setRounds(m.wins, ROUNDS_TO_WIN);
     hud.showMessage(m.round === 3 && m.wins[0] === 1 && m.wins[1] === 1 ? 'MANCHE DÉCISIVE' : `MANCHE ${m.round}`, 1000);
     sfx('round');
@@ -84,8 +85,10 @@ export function createMatch({ hud, onRoundStart, onMatchOver, sfx = () => {} }) 
       }
 
       if (m.phase === 'fight') {
-        m.timer--;
-        hud.setTimer(Math.ceil(m.timer / 60));
+        if (!m.endless) {
+          m.timer--;
+          hud.setTimer(Math.ceil(m.timer / 60));
+        }
         if (m.timer > 0 && m.timer <= 5 * 60 && m.timer % 60 === 0) sfx('tick'); // 5 dernières secondes
         const ko1 = p1.health <= 0;
         const ko2 = p2.health <= 0;

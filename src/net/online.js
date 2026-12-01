@@ -11,7 +11,9 @@
 
 import Peer from 'peerjs';
 
-const PREFIX = 'politobrawl-salon-';
+// Le numéro change quand les règles du combat changent : deux versions différentes
+// du jeu ne peuvent pas se rencontrer (elles ne se comprendraient pas).
+const PREFIX = 'politobrawl-salon-v2-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans lettres ambiguës (O/0, I/1, L)
 
 function randomCode() {
@@ -24,7 +26,7 @@ function randomCode() {
 function explain(err) {
   switch (err?.type) {
     case 'peer-unavailable':
-      return 'Salon introuvable. Vérifie le code (ou l’hôte a fermé son salon).';
+      return 'Salon introuvable. Vérifie le code, ou rechargez le jeu tous les deux pour avoir la même version.';
     case 'network':
     case 'server-error':
     case 'socket-error':

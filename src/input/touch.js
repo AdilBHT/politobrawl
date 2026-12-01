@@ -8,6 +8,7 @@ const DEAD_ZONE = 0.18; // en dessous, on considère que le pouce ne bouge pas
 
 // Boutons d'action.
 const BUTTONS = [
+  { action: 'dodge', label: 'Esquive', className: 'btn-dodge' },
   { action: 'jump', label: 'Saut', className: 'btn-jump' },
   { action: 'punch', label: 'Poing', className: 'btn-punch' },
   { action: 'kick', label: 'Pied', className: 'btn-kick' },
@@ -140,8 +141,11 @@ export function createTouchControls(container) {
         moveZ: stick.y * scale, // haut de l'écran = vers le fond de l'arène
         jumpHeld: held.has('jump'),
         jumpPressed: pressed.has('jump'),
+        dodgePressed: pressed.has('dodge'),
         punchPressed: pressed.has('punch'),
+        punchHeld: held.has('punch'), // (appui long = coup fort)
         kickPressed: pressed.has('kick'),
+        kickHeld: held.has('kick'),
         specialPressed: pressed.has('special'),
         superPressed: pressed.has('super'),
         guardHeld: held.has('guard'),

@@ -18,6 +18,9 @@
 //   finalKnockdown     : le dernier coup d'une rafale met au sol
 //   projectile   : lance une onde { speed, life, radius, height, ... } au lieu de frapper au contact
 //   invulnStartup: invincible pendant la préparation (supers)
+//   evade        : la direction d'esquive qui donne un contre ('side', 'duck', 'back').
+//                  Rien = impossible à esquiver : il faut sauter ou s'écarter.
+//                  Pour une onde, elle se règle dans `projectile`.
 //   aiRange      : [min, max] distance où l'ordi aime utiliser ce coup
 
 import FACES from './faces.json';
@@ -35,7 +38,7 @@ export const CHARACTERS = [
     color: 0xf2b134,
     // Apparence de la figurine (voir render/figure.js)
     look: { skin: 0xf2c9a8, hair: 'shortPart', hairColor: 0x4a3426, suit: 0x23305a, tie: 0x141c33, eyes: 0x3270b8 },
-    stats: { speed: 1.0, power: 1.0, defense: 1.0 },
+    stats: { speed: 1.0, power: 1.05, defense: 0.92 },
     passive: {
       name: 'Jupitérien',
       desc: 'Parade parfaite plus facile à réussir.',
@@ -46,6 +49,7 @@ export const CHARACTERS = [
       desc: 'Une toupie qui frappe devant ET derrière.',
       move: {
         anim: 'spin',
+        evade: 'duck',
         startup: 7,
         active: 8,
         recovery: 16,
@@ -66,6 +70,7 @@ export const CHARACTERS = [
       desc: 'Un coup imparable : la garde ne sert à rien.',
       move: {
         anim: 'strike',
+        evade: 'side',
         startup: 12,
         active: 5,
         recovery: 22,
@@ -93,7 +98,7 @@ export const CHARACTERS = [
     tagline: 'Inébranlable, ou presque.',
     color: 0x1f3f8f,
     look: { skin: 0xf4d0b4, hair: 'blondBob', hairColor: 0xe8c45e, suit: 0x1d3a7a, tie: null, eyes: 0x3a6ea8 },
-    stats: { speed: 0.9, power: 1.06, defense: 0.93, knockbackTaken: 0.6 },
+    stats: { speed: 0.9, power: 1.03, defense: 0.95, knockbackTaken: 0.6 },
     passive: {
       name: 'Inébranlable',
       desc: 'Recule beaucoup moins sous les coups.',
@@ -103,6 +108,7 @@ export const CHARACTERS = [
       desc: 'Fonce droit devant. Rien ne l’arrête.',
       move: {
         anim: 'charge',
+        evade: 'side',
         startup: 8,
         active: 14,
         recovery: 18,
@@ -153,7 +159,7 @@ export const CHARACTERS = [
     tagline: 'Il ne parle pas, il tonne.',
     color: 0xd8343a,
     look: { skin: 0xefc3a2, hair: 'greySides', hairColor: 0xd6d6d6, suit: 0x3b3e47, tie: 0xc8202a, glasses: true, eyes: 0x4a3a2a },
-    stats: { speed: 0.97, power: 1.04, defense: 1.0 },
+    stats: { speed: 0.97, power: 1.01, defense: 1.01 },
     passive: {
       name: 'Tribun',
       desc: 'Sa jauge de super se remplit plus vite.',
@@ -169,6 +175,7 @@ export const CHARACTERS = [
         recovery: 17,
         aimRange: 10,
         projectile: {
+          evade: 'side',
           speed: 14,
           life: 40,
           radius: 0.6,
@@ -193,6 +200,7 @@ export const CHARACTERS = [
         aimRange: 10,
         invulnStartup: true,
         projectile: {
+          evade: 'side',
           speed: 10,
           life: 60,
           radius: 1.3,
@@ -218,7 +226,7 @@ export const CHARACTERS = [
     tagline: 'Plus rapide que ses stories.',
     color: 0x37a6e0,
     look: { skin: 0xf0c4a2, hair: 'slickBack', hairColor: 0x1b1b1e, suit: 0x26282e, tie: 0x0f0f12, eyes: 0x3b2a1e },
-    stats: { speed: 1.12, power: 0.96, defense: 1.04 },
+    stats: { speed: 1.12, power: 1.0, defense: 1.01 },
     passive: {
       name: 'Hyperactif',
       desc: 'Son coup spécial se recharge plus vite.',
@@ -229,6 +237,7 @@ export const CHARACTERS = [
       desc: 'S’élance et éblouit : l’adversaire est étourdi.',
       move: {
         anim: 'flash',
+        evade: 'side',
         startup: 6,
         active: 6,
         recovery: 20,
@@ -250,6 +259,7 @@ export const CHARACTERS = [
       desc: 'Une rafale de coups en fonçant.',
       move: {
         anim: 'rush',
+        evade: 'side',
         startup: 8,
         active: 26,
         recovery: 20,
@@ -278,7 +288,7 @@ export const CHARACTERS = [
     tagline: 'Toujours une réponse prête.',
     color: 0xf28c28,
     look: { skin: 0xf2c6a4, hair: 'shortNeat', hairColor: 0x5a3b26, suit: 0x1b2340, tie: 0x2b3a6b, eyes: 0x3b2a1e },
-    stats: { speed: 1.08, power: 0.96, defense: 1.02 },
+    stats: { speed: 1.08, power: 1.06, defense: 0.94 },
     passive: {
       name: 'Premier de la classe',
       desc: 'Le coup final de ses combos fait plus mal.',
@@ -301,6 +311,7 @@ export const CHARACTERS = [
       desc: 'Se téléporte dans le dos de l’adversaire et frappe.',
       move: {
         anim: 'teleport',
+        evade: 'side',
         startup: 12,
         active: 6,
         recovery: 20,
@@ -327,7 +338,7 @@ export const CHARACTERS = [
     tagline: 'L’ordre, d’abord. Les questions, après.',
     color: 0x5470d6,
     look: { skin: 0xefc6a8, hair: 'greyShort', hairColor: 0xa9a9ad, suit: 0x1e2533, tie: 0x2d55a8, glasses: true, eyes: 0x3a4a5a },
-    stats: { speed: 0.88, power: 1.12, defense: 0.95 },
+    stats: { speed: 0.88, power: 1.05, defense: 0.98 },
     passive: {
       name: 'Fermeté',
       desc: 'Reste sonné moins longtemps quand il est touché.',
@@ -338,6 +349,7 @@ export const CHARACTERS = [
       desc: 'Un énorme coup de massue qui casse la garde.',
       move: {
         anim: 'hammer',
+        evade: 'side',
         startup: 16,
         active: 5,
         recovery: 20,
@@ -359,6 +371,7 @@ export const CHARACTERS = [
       desc: 'Une saisie impossible à bloquer : l’adversaire est projeté derrière lui.',
       move: {
         anim: 'grab',
+        evade: 'back',
         startup: 8,
         active: 6,
         recovery: 24,
@@ -387,12 +400,12 @@ export const CHARACTERS = [
     tagline: 'Toujours une citation d’avance.',
     color: 0xe85d9b,
     look: { skin: 0xf0c8aa, hair: 'tousled', hairColor: 0x4d443e, suit: 0x2a2c38, tie: null, eyes: 0x4a3a2a },
-    stats: { speed: 1.03, power: 1.05, defense: 0.96 },
+    stats: { speed: 1.03, power: 0.99, defense: 1.01 },
     passive: {
       name: 'Diplomate',
       desc: 'Bloquer remplit beaucoup sa jauge de super, et son spécial se recharge plus vite.',
       blockSuperBonus: 3,
-      specialRate: 1.25, // et son spécial se recharge un peu plus vite
+      specialRate: 1.12, // et son spécial se recharge un peu plus vite
     },
     special: {
       name: 'Plaidoyer européen',
@@ -404,6 +417,7 @@ export const CHARACTERS = [
         recovery: 15,
         aimRange: 10,
         projectile: {
+          evade: 'side',
           kind: 'stars',
           speed: 13,
           life: 56,
@@ -430,6 +444,7 @@ export const CHARACTERS = [
         aimRange: 10,
         invulnStartup: true,
         projectile: {
+          evade: 'side',
           kind: 'stars',
           speed: 12,
           life: 60,

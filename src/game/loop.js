@@ -23,7 +23,9 @@ function createBackgroundTicker(onTick) {
   }
 }
 
-export function startLoop({ update, render, runWhenHidden = () => false }) {
+// timeScale : vitesse du jeu (1 = normale, 0,5 = deux fois plus lent). Le ralenti reste fluide,
+// car l'affichage continue d'interpoler entre deux pas.
+export function startLoop({ update, render, runWhenHidden = () => false, timeScale = () => 1 }) {
   let last = performance.now();
   let accumulator = 0;
   let lastFrame = performance.now(); // dernière image affichée
@@ -31,7 +33,7 @@ export function startLoop({ update, render, runWhenHidden = () => false }) {
   function advance(now, maxElapsed) {
     const elapsed = Math.min((now - last) / 1000, maxElapsed);
     last = now;
-    accumulator += elapsed;
+    accumulator += elapsed * timeScale();
     while (accumulator >= STEP) {
       update(STEP);
       accumulator -= STEP;

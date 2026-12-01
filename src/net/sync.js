@@ -22,7 +22,12 @@ export function serializeFighter(f) {
     fa: r3(f.facing),
     st: f.state,
     sf: f.stateFrame,
-    a: f.attack ? [f.attack.name, f.attack.comboStep, f.attack.hasHit ? 1 : 0] : null,
+    a: f.attack
+      ? [f.attack.name, f.attack.comboStep, f.attack.hasHit ? 1 : 0, f.attack.arm, f.attack.charging ? 1 : 0, f.attack.counter]
+      : null,
+    d: f.dodge ? [f.dodge.kind, f.dodge.side, f.dodge.success ? 1 : 0] : null,
+    ct: f.counterTimer,
+    lk: f.locked ? 1 : 0,
     hs: f.hitstunFrames,
     dz: f.dizzy ? 1 : 0,
     bs: f.blockstun,
@@ -40,8 +45,10 @@ export function serializeFighter(f) {
   };
 }
 
-const STATES = new Set(['free', 'attack', 'block', 'hitstun', 'knockdown', 'ko']);
-const ATTACKS = new Set(['punch', 'kick', 'special', 'super']);
+const STATES = new Set(['free', 'attack', 'block', 'dodge', 'hitstun', 'knockdown', 'ko']);
+const ATTACKS = new Set(['punch', 'kick', 'heavyPunch', 'heavyKick', 'special', 'super']);
+const DODGES = new Set(['side', 'duck', 'back']);
+const sign = (v) => Math.sign(num(v));
 
 export function applyFighter(f, s) {
   if (!s || !Array.isArray(s.p)) return;
@@ -68,13 +75,24 @@ export function applyFighter(f, s) {
   // Le coup en cours : on recrée l'objet seulement quand un NOUVEAU coup commence
   // (l'affichage s'en sert pour savoir quand jouer le son « fouit »).
   if (f.state === 'attack' && Array.isArray(s.a) && ATTACKS.has(s.a[0])) {
-    const [name, comboStep, hasHit] = s.a;
+    const [name, comboStep, hasHit, arm, charging, counter] = s.a;
     const isNew = prevState !== 'attack' || !f.attack || f.attack.name !== name || f.stateFrame < prevFrame;
     if (isNew) f.attack = { name, move: getMove(f, name), hasHit: false, hitCount: 0, lastHitFrame: -99, comboStep: num(comboStep) };
     f.attack.hasHit = !!hasHit;
+    f.attack.arm = sign(arm);
+    f.attack.charging = !!charging;
+    f.attack.counter = num(counter);
   } else {
     f.attack = null;
   }
+  // L'esquive en cours (une photo incomplète ne doit pas faire planter l'affichage)
+  f.dodge = null;
+  if (f.state === 'dodge') {
+    const [kind, side, success] = Array.isArray(s.d) ? s.d : [];
+    f.dodge = { kind: DODGES.has(kind) ? kind : 'side', side: sign(side), success: !!success };
+  }
+  f.counterTimer = num(s.ct);
+  f.locked = !!s.lk;
   f.hitstunFrames = num(s.hs, 1);
   f.dizzy = !!s.dz;
   f.blockstun = num(s.bs);
@@ -170,7 +188,10 @@ export function serializeInput(i) {
       (i.kickPressed ? 8 : 0) |
       (i.specialPressed ? 16 : 0) |
       (i.superPressed ? 32 : 0) |
-      (i.guardHeld ? 64 : 0),
+      (i.guardHeld ? 64 : 0) |
+      (i.punchHeld ? 128 : 0) |
+      (i.kickHeld ? 256 : 0) |
+      (i.dodgePressed ? 512 : 0),
   ];
 }
 
@@ -187,5 +208,8 @@ export function parseInput(data) {
     specialPressed: !!(b & 16),
     superPressed: !!(b & 32),
     guardHeld: !!(b & 64),
+    punchHeld: !!(b & 128),
+    kickHeld: !!(b & 256),
+    dodgePressed: !!(b & 512),
   };
 }

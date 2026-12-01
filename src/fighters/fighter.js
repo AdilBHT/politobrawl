@@ -5,12 +5,13 @@
 //   - 'free'      : libre, il peut bouger, sauter, attaquer, se protéger
 //   - 'attack'    : en train de donner un coup (il ne peut pas bouger)
 //   - 'block'     : en garde (immobile, il encaisse sans perdre de vie)
+//   - 'dodge'     : en train d'esquiver (pencher le buste, se baisser, reculer)
 //   - 'hitstun'   : sonné après un coup reçu, ou étourdi (dizzy) après une parade
 //   - 'knockdown' : au sol après un coup final, puis se relève
 //   - 'ko'        : K.O., la manche est finie pour lui
 
 import { ARENA_HALF_SIZE } from '../game/arena.js';
-import { MOVES, COMBO, METERS, moveDuration } from './moves.js';
+import { MOVES, COMBO, COUNTER, DODGE, HOLD, METERS, moveDuration } from './moves.js';
 import { CHARACTERS } from './characters.js';
 
 // Réglages du mouvement (on les ajustera pour trouver le bon « ressenti »).
@@ -30,6 +31,15 @@ const TUNING = {
   attackBuffer: 0.15, // un coup demandé pendant un autre part dès que possible
   autoAimRange: 3.5, // en attaquant, on se tourne vers l'adversaire s'il est à moins de 3,5 m
   turnSpeed: 18, // vitesse de rotation vers la direction de marche
+  lockOn: 3.8, // à moins de 3,8 m, on reste face à l'adversaire...
+  lockOff: 4.6, // ... jusqu'à ce qu'on s'éloigne à plus de 4,6 m
+  sideSpeed: 0.88, // face à l'adversaire, on va un peu moins vite de côté...
+  backSpeed: 0.78, // ... et en reculant
+  closeRange: 2.4, // tout près : des pas de boxeur, on ne court plus...
+  closeSpeed: 0.55, // ... de côté et en arrière (55 % de la vitesse)
+  dodgeBuffer: 0.2, // une esquive demandée un peu trop tôt part dès que possible
+  contact: 1.15, // l'élan d'un coup fort s'arrête à cette distance (il ne pousse pas l'adversaire)
+  stalkDistance: 1.4, // en armant un coup fort, on avance jusqu'à cette distance
   radius: 0.5, // rayon du corps
   downFrames: 40, // temps passé au sol après une mise au sol
   getupInvuln: 30, // invincible quelques instants en se relevant
@@ -45,6 +55,7 @@ export function createFighter(spawn = {}, char = CHARACTERS[0]) {
     prevPos: { x: 0, y: 0, z: 0 }, // position au pas précédent (pour l'interpolation)
     vel: { x: 0, y: 0, z: 0 },
     char, // le personnage (stats, coups spéciaux, passif)
+    heavyDelay: 0, // frames en plus pour armer ses coups forts (ordi facile, entraînement)
   };
   resetFighter(f, spawn);
   return f;
@@ -80,8 +91,16 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     downTimer: 0, // temps passé au sol (mise au sol)
     invuln: 0, // frames d'invincibilité
     hitFlash: 0, // frames de clignotement après un coup reçu (affichage)
-    guardFlash: 0, // frames de flash du bouclier (coup bloqué / parade)
+    guardFlash: 0, // frames où les bras encaissent un coup bloqué ou paré (affichage)
     parryFlash: false,
+    hold: { punch: 0, kick: 0 }, // depuis combien de frames le bouton est appuyé
+    push: null, // direction tenue : { dir, bearing, attack } (voir trackPush)
+    dodgeTimer: 0, // temps restant où l'appui sur Esquive compte encore
+    dodge: null, // { kind, side, directed, tired, success, successFrame }
+    dodgeTired: 0, // frames pendant lesquelles ré-esquiver protège moins
+    counterTimer: 0, // frames restantes pour lancer un contre
+    counterPerfect: false, // contre gagné grâce à une esquive parfaite
+    locked: false, // proche de l'adversaire : on reste face à lui
     coyoteTimer: 0,
     jumpBufferTimer: 0,
     attackBufferTimer: 0,
@@ -108,6 +127,9 @@ export function angleDiff(a, b) {
 export function bufferInput(f, input, dt, frozen = false) {
   const T = TUNING;
   const tick = frozen ? 0 : dt;
+  f.dodgeTimer = input.dodgePressed ? T.dodgeBuffer : Math.max(0, f.dodgeTimer - tick);
+  f.hold.punch = input.punchHeld ? f.hold.punch + 1 : 0;
+  f.hold.kick = input.kickHeld ? f.hold.kick + 1 : 0;
   f.jumpBufferTimer = input.jumpPressed ? T.jumpBuffer : Math.max(0, f.jumpBufferTimer - tick);
   // Ordre de priorité si plusieurs touches en même temps : super, spécial, pied, poing.
   let wanted = null;
@@ -138,6 +160,7 @@ export function setState(f, state) {
   f.stateFrame = 0;
   if (state !== 'attack') f.attack = null;
   if (state !== 'hitstun') f.dizzy = false;
+  if (state !== 'dodge') f.dodge = null;
 }
 
 function faceTowards(f, opponent, maxTurn = Math.PI) {
@@ -147,19 +170,100 @@ function faceTowards(f, opponent, maxTurn = Math.PI) {
   f.facing += Math.max(-maxTurn, Math.min(maxTurn, d));
 }
 
-// Le coup correspondant à un nom : poing, pied, ou ceux du personnage.
+// Le coup correspondant à un nom : coups de base, coups forts, ou ceux du personnage.
 export function getMove(f, name) {
   if (name === 'special') return f.char.special.move;
   if (name === 'super') return f.char.super.move;
   return MOVES[name];
 }
 
+// Le bras qui frappe : 1 = côté gauche du perso, -1 = côté droit, 0 = peu importe.
+function pickArm(name, comboStep) {
+  if (name === 'punch') return comboStep === 2 ? -1 : 1; // un coup sur deux
+  if (name === 'heavyPunch') return Math.random() < 0.5 ? 1 : -1; // il faut regarder le bras !
+  return 0;
+}
+
+// Retient ce que le joueur VEUT faire. En tenant une direction, on se déplace : « sur le
+// côté » deviendrait vite « à l'opposé ». Pendant un coup fort, la direction se calcule donc
+// par rapport à la place de l'adversaire au début du coup (ou quand on a changé de direction).
+function trackPush(f, input, opponent) {
+  if (!opponent || Math.hypot(input.moveX, input.moveZ) < 0.35) {
+    f.push = null;
+    return;
+  }
+  const dir = Math.atan2(input.moveX, input.moveZ);
+  const attack = opponent.state === 'attack' && opponent.attack.move.isHeavy ? opponent.attack : null;
+  const same = f.push && attack && f.push.attack === attack && Math.abs(angleDiff(f.push.dir, dir)) < 0.6;
+  if (!same) f.push = { dir, attack, bearing: Math.atan2(opponent.pos.x - f.pos.x, opponent.pos.z - f.pos.z) };
+}
+
+// Direction tenue par le joueur, par rapport à l'adversaire (null = aucune).
+function dodgeDirection(f) {
+  if (!f.push) return null;
+  const angle = angleDiff(f.push.bearing, f.push.dir); // 0 = vers lui, positif = à gauche
+  const away = Math.abs(angle);
+  if (away < Math.PI / 4 - 0.05) return { kind: 'duck', side: 0 };
+  if (away > (Math.PI * 3) / 4 + 0.05) return { kind: 'back', side: 0 };
+  return { kind: 'side', side: Math.sign(angle) }; // 1 = à gauche, -1 = à droite
+}
+
+// Lance une esquive. Sans direction, on recule simplement le buste.
+function startDodge(f, opponent) {
+  faceTowards(f, opponent);
+  const direction = dodgeDirection(f);
+  setState(f, 'dodge');
+  f.dodge = {
+    ...(direction ?? { kind: 'back', side: 0 }),
+    directed: !!direction,
+    tired: f.dodgeTired > 0,
+    success: false,
+    successFrame: 0,
+  };
+  f.dodgeTimer = 0;
+}
+
+// Le même coup fort, mais plus lent à s'armer (gardé en mémoire pour ne pas le recréer).
+const slowedMoves = new Map();
+function slowed(move, extra) {
+  const key = `${move.anim}+${extra}`;
+  if (!slowedMoves.has(key)) {
+    const dash = { ...move.dash, from: move.dash.from + extra, to: move.dash.to + extra };
+    slowedMoves.set(key, { ...move, startup: move.startup + extra, track: move.track + extra, dash, slow: extra });
+  }
+  return slowedMoves.get(key);
+}
+
 function startAttack(f, name, opponent, comboStep) {
-  const move = getMove(f, name);
+  const base = getMove(f, name);
+  const move = base.isHeavy && f.heavyDelay > 0 ? slowed(base, f.heavyDelay) : base;
   setState(f, 'attack');
-  f.attack = { name, move, hasHit: false, hitCount: 0, lastHitFrame: -99, comboStep };
+  f.attack = {
+    name,
+    move,
+    hasHit: false,
+    hitCount: 0,
+    lastHitFrame: -99,
+    comboStep,
+    arm: pickArm(name, comboStep),
+    charging: false, // on ne sait pas encore si c'est un appui court ou long
+    counter: 0, // 1 = contre, 2 = contre après une esquive parfaite
+    dodged: false, // l'adversaire l'a esquivé : ce coup ne peut plus le toucher
+    lag: 0, // frames de récupération en plus
+  };
   f.bufferedAttack = null;
   f.attackBufferTimer = 0;
+  if (move.heavy) {
+    if (f.counterTimer > 0) {
+      f.attack.counter = f.counterPerfect ? 2 : 1;
+      f.stateFrame = COUNTER.skip; // le contre part plus vite
+    } else if (comboStep > 1) {
+      f.stateFrame = HOLD.waitFrame; // dans un combo, pas de coup fort : inutile d'attendre
+    } else {
+      f.attack.charging = f.onGround;
+    }
+  }
+  f.counterTimer = 0;
   if (name === 'special') f.special = 0;
   if (name === 'super') {
     f.superMeter = 0;
@@ -181,6 +285,10 @@ export function updateFighter(f, input, dt, opponent = null) {
   if (f.hitFlash > 0) f.hitFlash--;
   if (f.guardFlash > 0) f.guardFlash--;
   if (f.invuln > 0) f.invuln--;
+  if (f.dodgeTired > 0) f.dodgeTired--;
+  if (f.counterTimer > 0) f.counterTimer--;
+
+  trackPush(f, input, opponent);
 
   // --- Changements d'état automatiques ---
   switch (f.state) {
@@ -199,8 +307,34 @@ export function updateFighter(f, input, dt, opponent = null) {
         f.invuln = T.getupInvuln;
       }
       break;
+    case 'dodge': {
+      faceTowards(f, opponent, 0.3);
+      // Direction donnée juste après l'appui : elle compte aussi
+      if (!f.dodge.directed && !f.dodge.success && f.stateFrame <= DODGE.steer) {
+        const direction = dodgeDirection(f);
+        if (direction) Object.assign(f.dodge, direction, { directed: true });
+      }
+      const { success, successFrame } = f.dodge;
+      if (success) {
+        // Esquive réussie : on peut réagir presque tout de suite
+        if (f.stateFrame - successFrame >= DODGE.successLock) setState(f, 'free');
+      } else if (f.stateFrame >= DODGE.total) {
+        setState(f, 'free');
+        f.dodgeTired = DODGE.tiredFrames;
+      }
+      break;
+    }
     case 'attack': {
+      // Appui court ou long ? Le coup attend un tout petit peu avant de partir.
+      if (f.attack.charging) {
+        const button = f.attack.name;
+        if (f.hold[button] >= HOLD.frames) startAttack(f, f.attack.move.heavy, opponent, 0);
+        else if (!input[`${button}Held`]) f.attack.charging = false;
+        else f.stateFrame = Math.min(f.stateFrame, HOLD.waitFrame);
+      }
       const { move, hasHit, comboStep } = f.attack;
+      // Un coup fort suit l'adversaire des yeux pendant qu'il s'arme
+      if (move.track && f.stateFrame <= move.track) faceTowards(f, opponent, 0.12);
       // Petit élan vers l'avant au moment de l'impact
       if (move.lunge && f.stateFrame === move.startup && f.onGround) {
         f.vel.x += Math.sin(f.facing) * move.lunge;
@@ -227,14 +361,21 @@ export function updateFighter(f, input, dt, opponent = null) {
       const nextIsNormal = next === 'punch' || next === 'kick';
       if (next && canChain && (!nextIsNormal || comboStep < COMBO.maxSteps)) {
         startAttack(f, next, opponent, nextIsNormal ? comboStep + 1 : 0);
-      } else if (f.stateFrame >= moveDuration(move)) {
+      } else if (f.stateFrame >= moveDuration(move) + f.attack.lag) {
         setState(f, 'free');
       }
       break;
     }
   }
 
-  if (f.state === 'free') {
+  // --- Choix de l'action : contre, esquive, garde ou coup ---
+  const ready = f.state === 'free' || (f.state === 'block' && f.blockstun === 0);
+  const counterReady = f.counterTimer > 0 && (f.bufferedAttack === 'punch' || f.bufferedAttack === 'kick');
+  if (ready && counterReady) {
+    startAttack(f, f.bufferedAttack, opponent, 1); // (même si on n'a pas lâché la garde)
+  } else if (ready && f.onGround && f.dodgeTimer > 0 && opponent) {
+    startDodge(f, opponent); // (en garde ou non)
+  } else if (f.state === 'free') {
     if (input.guardHeld && f.onGround) setState(f, 'block');
     else if (f.bufferedAttack) {
       const isNormal = f.bufferedAttack === 'punch' || f.bufferedAttack === 'kick';
@@ -255,6 +396,10 @@ export function updateFighter(f, input, dt, opponent = null) {
 
   const free = f.state === 'free';
 
+  // --- Face à face : proche de l'adversaire, on ne lui tourne plus le dos ---
+  const distance = opponent ? Math.hypot(opponent.pos.x - f.pos.x, opponent.pos.z - f.pos.z) : Infinity;
+  f.locked = distance < (f.locked ? T.lockOff : T.lockOn);
+
   // --- Direction voulue (diagonales normalisées pour ne pas aller plus vite) ---
   let dx = free ? input.moveX : 0;
   let dz = free ? input.moveZ : 0;
@@ -269,9 +414,19 @@ export function updateFighter(f, input, dt, opponent = null) {
   let accel;
   if (!f.onGround) accel = free ? T.airAccel : 0; // en l'air, l'élan se conserve
   else if (free) accel = moving ? T.groundAccel : T.groundFriction;
-  else if (f.state === 'attack' || f.state === 'block') accel = T.attackFriction;
+  else if (f.state === 'attack' || f.state === 'block' || f.state === 'dodge') accel = T.attackFriction;
   else accel = T.hitstunFriction;
-  const speed = T.runSpeed * f.char.stats.speed;
+  let speed = T.runSpeed * f.char.stats.speed;
+  if (f.locked && moving) {
+    // 1 = vers l'adversaire, 0 = de côté, -1 = en arrière
+    const toward = (dx * (opponent.pos.x - f.pos.x) + dz * (opponent.pos.z - f.pos.z)) / ((distance || 1) * Math.min(1, len));
+    // Tout près (au sol), des pas de boxeur ; la vitesse normale revient en s'éloignant
+    const near = f.onGround ? 1 - Math.min(1, Math.max(0, (distance - T.closeRange) / (T.lockOn - T.closeRange))) : 0;
+    const step = 1 - (1 - T.closeSpeed) * near;
+    const side = T.sideSpeed * step;
+    const back = T.backSpeed * step;
+    speed *= side + (toward > 0 ? (1 - side) * toward : (side - back) * toward);
+  }
   f.vel.x = approach(f.vel.x, dx * speed, accel * dt);
   f.vel.z = approach(f.vel.z, dz * speed, accel * dt);
 
@@ -284,8 +439,34 @@ export function updateFighter(f, input, dt, opponent = null) {
     }
   }
 
-  // --- Rotation vers la direction de marche ---
-  if (moving) {
+  // Il arme un coup fort : il avance vers l'adversaire
+  if (f.state === 'attack' && f.attack.move.stalk && f.stateFrame <= f.attack.move.track && f.onGround) {
+    const step = distance > T.stalkDistance && distance < T.lockOff ? f.attack.move.stalk : 0;
+    f.vel.x = Math.sin(f.facing) * step;
+    f.vel.z = Math.cos(f.facing) * step;
+  }
+
+  // Petit déplacement au début d'une esquive
+  if (f.state === 'dodge' && f.stateFrame <= DODGE.moveFrames) {
+    const { kind, side, directed } = f.dodge;
+    const back = directed ? DODGE.backSpeed : DODGE.stillSpeed;
+    const ahead = kind === 'duck' ? DODGE.duckSpeed : kind === 'back' ? -back : 0;
+    const left = side * DODGE.sideSpeed;
+    f.vel.x = Math.sin(f.facing) * ahead + Math.cos(f.facing) * left;
+    f.vel.z = Math.cos(f.facing) * ahead - Math.sin(f.facing) * left;
+  }
+
+  // L'élan d'un coup fort s'arrête au contact, sinon l'adversaire finirait contre le mur
+  if (f.state === 'attack' && f.attack.move.isHeavy && distance < T.contact && f.onGround) {
+    f.vel.x = 0;
+    f.vel.z = 0;
+  }
+
+  // --- Rotation : face à l'adversaire s'il est proche, sinon vers la direction de marche ---
+  if (free && f.locked) {
+    const target = Math.atan2(opponent.pos.x - f.pos.x, opponent.pos.z - f.pos.z);
+    f.facing += angleDiff(f.facing, target) * Math.min(1, T.turnSpeed * dt);
+  } else if (moving) {
     const d = angleDiff(f.facing, Math.atan2(dx, dz));
     f.facing += d * Math.min(1, T.turnSpeed * dt);
   }

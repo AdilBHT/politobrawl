@@ -8,62 +8,88 @@
 // « plan » (s'approcher, attaquer, se protéger, reculer, tourner autour...),
 // puis l'exécute jusqu'à la décision suivante.
 
+import { HOLD } from '../fighters/moves.js';
+
 export const DIFFICULTIES = {
   easy: {
     label: 'Stagiaire',
     reaction: 22, // frames entre deux décisions (et pour « voir » un coup arriver)
     aggression: 0.35, // envie d'attaquer quand il est à portée (0 à 1)
-    idle: [55, 95], // pause entre deux attaques (frames, min-max)
-    comboLength: [1, 2], // nombre de coups qu'il enchaîne (min-max)
+    heavyDelay: 18, // frames en plus pour armer ses coups forts (18 = 1 s pour les voir venir)
+    cueSound: true, // un petit son aide le joueur à esquiver au bon moment
+    idle: [75, 125], // pause entre deux attaques (frames, min-max)
+    comboLength: [1, 1], // nombre de coups qu'il enchaîne (min-max)
     guard: 0.15, // envie de se protéger quand on est proche
     parry: 0.03, // chance de tenter une parade quand on l'attaque
-    punish: 0.2, // chance de punir une erreur (coup raté, étourdi)
-    sloppy: 0.25, // chance d'attaquer dans le vide (trop loin)
+    punish: 0.1, // chance de punir une erreur (coup raté, étourdi)
+    sloppy: 0.12, // chance d'attaquer dans le vide (trop loin)
     dodge: 0.1, // chance de sauter par-dessus une attaque au ras du sol
     useSpecial: 0.15, // chance d'utiliser son coup spécial quand il est prêt et à bonne distance
     useSuper: 0.25, // pareil pour le super
+    heavy: 0.75, // part de ses attaques qui sont des coups forts
+    slip: 0.15, // chance d'esquiver un coup qu'il a eu le temps de voir
+    slipError: 0.8, // ... et de ne pas choisir la bonne direction (donc pas de contre)
+    counter: 0.3, // chance de contrer après avoir esquivé
+    slipLead: [2, 40], // esquive lancée X frames avant l'impact (trop tôt = ratée)
   },
   medium: {
     label: 'Député',
     reaction: 12,
     aggression: 0.55,
-    idle: [28, 55],
-    comboLength: [2, 3],
+    heavyDelay: 11, // 0,88 s (calé sur un vrai joueur : environ 1 esquive sur 2)
+    idle: [40, 72],
+    comboLength: [1, 3],
     guard: 0.35,
     parry: 0.12,
-    punish: 0.55,
-    sloppy: 0.1,
+    punish: 0.4,
+    sloppy: 0.05,
     dodge: 0.4,
     useSpecial: 0.35,
     useSuper: 0.6,
+    heavy: 0.7,
+    slip: 0.5,
+    slipError: 0.5,
+    counter: 0.6,
+    slipLead: [3, 32],
   },
   hard: {
     label: 'Président',
     reaction: 6,
     aggression: 0.7,
-    idle: [10, 28],
-    comboLength: [3, 3],
+    heavyDelay: 0,
+    idle: [16, 38],
+    comboLength: [2, 3],
     guard: 0.45,
     parry: 0.35,
-    punish: 0.9,
+    punish: 0.8,
     sloppy: 0,
     dodge: 0.7,
     useSpecial: 0.55,
     useSuper: 0.9,
+    heavy: 0.65,
+    slip: 0.75,
+    slipError: 0.2,
+    counter: 0.9,
+    slipLead: [4, 22],
   },
 };
 
 const PUNCH_RANGE = 1.75; // distance où le poing touche à coup sûr
 const KICK_RANGE = 2.0;
 const IDEAL_DISTANCE = 1.35; // distance où il aime se placer pour frapper
+const HEAVY_RANGE = 2.75; // il arme ses coups forts d'aussi loin (il avance ensuite) : on les voit venir
+const READABLE = 12; // il n'esquive que les coups assez lents pour être vus (frames de préparation)
 
 const EMPTY = {
   moveX: 0,
   moveZ: 0,
   jumpHeld: false,
   jumpPressed: false,
+  dodgePressed: false,
   punchPressed: false,
+  punchHeld: false,
   kickPressed: false,
+  kickHeld: false,
   guardHeld: false,
   confirmPressed: false,
 };
@@ -85,9 +111,13 @@ export function createBot(level = 'medium') {
   let pressNext = null; // 'special' ou 'super' à lancer dès que possible
   let lastDodged = null; // dernière attaque au sol déjà « vue » (on ne tente qu'une fois)
   let jumpHold = 0;
+  let heavy = null; // { button, frames, pressed } : coup fort en préparation
+  let slip = null; // { attack, lead, x, z } : esquive prévue
+  let lastJudged = null; // dernier coup lent déjà « vu » (il ne choisit qu'une fois)
+  let counterSeen = false; // a déjà décidé quoi faire de son contre
 
   function chooseCombo(punishing) {
-    const length = punishing ? Math.max(2, P.comboLength[1]) : randInt(...P.comboLength);
+    const length = punishing ? P.comboLength[1] : randInt(...P.comboLength);
     const list = [];
     for (let i = 0; i < length; i++) {
       // Le dernier coup d'un combo complet est souvent un pied (plus de dégâts).
@@ -97,12 +127,37 @@ export function createBot(level = 'medium') {
     return list;
   }
 
-  function startCombo(punishing = false) {
+  function startHeavy() {
+    heavy = { button: chance(0.55) ? 'punch' : 'kick', frames: HOLD.frames + 4, pressed: false };
+    idleTimer = randInt(...P.idle);
+    plan = { type: 'wait', frames: 10 };
+  }
+
+  function startCombo(punishing = false, opponentGuards = false) {
+    // De près, il recule d'abord d'un pas pour armer son coup fort : on le voit
+    // venir, et on ne peut pas l'interrompre facilement.
+    if (!punishing && chance(opponentGuards ? Math.max(0.8, P.heavy) : P.heavy)) {
+      plan = { type: 'retreat', frames: 14, thenHeavy: true };
+      idleTimer = 0;
+      return;
+    }
     combo = chooseCombo(punishing);
     comboStarted = false;
     pressedDuring = null;
     idleTimer = randInt(...P.idle);
     plan = { type: 'combo', frames: 60 };
+  }
+
+  // Prévoit une esquive : quand appuyer, et dans quelle direction (pour contrer).
+  function planSlip(attack, toOpp) {
+    const side = attack.arm ? -attack.arm : chance(0.5) ? 1 : -1; // côté extérieur du bras
+    let dir = {
+      side: [toOpp.z * side, -toOpp.x * side], // (la gauche, par rapport à l'adversaire)
+      duck: [toOpp.x, toOpp.z],
+      back: [-toOpp.x, -toOpp.z],
+    }[attack.move.evade];
+    if (chance(P.slipError)) dir = [0, 0]; // il esquive sans choisir de direction
+    slip = { attack, lead: randInt(...P.slipLead), x: dir[0], z: dir[1] };
   }
 
   // Choisit un nouveau plan selon la situation.
@@ -137,6 +192,11 @@ export function createBot(level = 'medium') {
     }
 
     if (dist > KICK_RANGE + 0.3) {
+      // À mi-distance : il arme souvent un coup fort, puis avance
+      if (idleTimer <= 0 && dist < HEAVY_RANGE && chance(P.heavy)) {
+        startHeavy();
+        return;
+      }
       // Trop loin : on s'approche (parfois en tournant autour pour varier).
       if (chance(0.25)) plan = { type: 'strafe', frames: randInt(15, 35) };
       else plan = { type: 'approach', frames: randInt(20, 40), thenAttack: chance(P.aggression) };
@@ -147,7 +207,7 @@ export function createBot(level = 'medium') {
     // À portée : attaquer, se protéger, reculer ou tourner autour.
     const r = Math.random();
     if (idleTimer <= 0 && r < P.aggression) {
-      if (dist < PUNCH_RANGE) startCombo();
+      if (dist < PUNCH_RANGE) startCombo(false, opp.state === 'block' && opp.stateFrame > P.reaction);
       else plan = { type: 'approach', frames: 15, thenAttack: true };
     } else if (r < P.aggression + P.guard) {
       plan = { type: 'guard', frames: randInt(20, 45) };
@@ -162,6 +222,7 @@ export function createBot(level = 'medium') {
   return {
     level,
     label: P.label,
+    heavyDelay: P.heavyDelay,
     think(self, opp, projectiles = [], props = null) {
       const input = { ...EMPTY };
       const dx = opp.pos.x - self.pos.x;
@@ -174,6 +235,8 @@ export function createBot(level = 'medium') {
       // Sonné, au sol, K.O. : il ne contrôle rien, il oublie son plan.
       if (self.state === 'hitstun' || self.state === 'knockdown' || self.state === 'ko') {
         combo = [];
+        heavy = null;
+        slip = null;
         pressNext = null;
         plan = { type: 'wait', frames: 0 };
         thinkTimer = 0;
@@ -225,13 +288,78 @@ export function createBot(level = 'medium') {
         input.jumpHeld = true; // garde la touche appuyée pour un grand saut
       }
 
+      // --- Réflexe : esquiver un coup qu'il a eu le temps de voir ---
+      const attack = opp.state === 'attack' ? opp.attack : null;
+      const canDodge = (self.state === 'free' || self.state === 'block') && self.onGround;
+      if (
+        attack && attack !== lastJudged && attack.move.evade && attack.move.startup >= READABLE &&
+        opp.stateFrame >= P.reaction && opp.stateFrame <= attack.move.startup && canDodge
+      ) {
+        lastJudged = attack;
+        const { move } = attack;
+        const dash = move.dash ? ((move.dash.to - move.dash.from) * move.dash.speed) / 60 : 0;
+        if (dist < move.reach + move.radius + dash + 0.7 && combo.length === 0 && !heavy && chance(P.slip)) planSlip(attack, toOpp);
+      }
+      if (slip) {
+        if (attack !== slip.attack || !canDodge) slip = null;
+        else {
+          if (opp.stateFrame >= slip.attack.move.startup + 1 - slip.lead) {
+            input.dodgePressed = true;
+            input.moveX = slip.x;
+            input.moveZ = slip.z;
+          }
+          return input;
+        }
+      }
+      // Onde qui arrive droit sur lui : il peut aussi l'esquiver
+      const wave = projectiles.find(
+        (p) => p.owner === opp && p.spec.evade === 'side' && p !== lastJudged &&
+          Math.hypot(p.x - self.pos.x, p.z - self.pos.z) < p.spec.radius + 0.5 + p.spec.speed * 0.12,
+      );
+      if (wave && canDodge && combo.length === 0 && !heavy) {
+        lastJudged = wave;
+        if (chance(P.slip)) {
+          const side = chance(0.5) ? 1 : -1;
+          input.dodgePressed = true;
+          input.moveX = toOpp.z * side;
+          input.moveZ = -toOpp.x * side;
+          return input;
+        }
+      }
+
+      // --- Il vient d'esquiver : il contre-attaque ---
+      if (self.counterTimer === 0) counterSeen = false;
+      else if (!counterSeen) {
+        counterSeen = true;
+        if (dist < KICK_RANGE + 0.4 && chance(P.counter)) {
+          heavy = null;
+          startCombo(true);
+        }
+      }
+
+      // --- Coup fort : il garde le bouton appuyé ---
+      if (heavy) {
+        if (!heavy.pressed) {
+          if (self.state === 'free' && self.onGround) {
+            input[`${heavy.button}Pressed`] = true;
+            heavy.pressed = true;
+          } else if (self.state !== 'attack') heavy = null;
+        }
+        if (heavy?.pressed) {
+          input[`${heavy.button}Held`] = true;
+          if (--heavy.frames <= 0) heavy = null;
+        }
+        return input;
+      }
+
       // --- Réflexe : tentative de parade quand un coup adverse arrive ---
       if (opp.state === 'attack' && opp.attack !== lastSeenAttack && opp.stateFrame >= P.reaction / 3) {
         lastSeenAttack = opp.attack;
         const { move } = opp.attack;
         const framesBeforeImpact = move.startup - opp.stateFrame;
         const threatening = dist < move.reach + move.radius + 0.9;
-        if (threatening && framesBeforeImpact >= 0 && combo.length === 0 && chance(P.parry)) {
+        // (un coup fort ne se pare pas : il essaie au moins de le bloquer)
+        if (threatening && framesBeforeImpact >= 0 && combo.length === 0 && chance(move.isHeavy ? P.guard : P.parry)) {
           plan = { type: 'guard', frames: randInt(18, 30) };
           combo = [];
         }
@@ -272,16 +400,25 @@ export function createBot(level = 'medium') {
       }
 
       // --- Nouvelle décision ? ---
-      if (--thinkTimer <= 0 || plan.frames <= 0) {
+      // (il ne change pas d'avis pendant qu'il recule pour armer son coup)
+      if ((--thinkTimer <= 0 && !plan.thenHeavy) || plan.frames <= 0) {
         decide(self, opp, dist);
         thinkTimer = Math.round(P.reaction * rand(0.7, 1.3));
-        if (combo.length > 0) return input;
+        if (combo.length > 0 || heavy) return input;
       }
       plan.frames--;
 
       // --- Exécution du plan ---
       switch (plan.type) {
         case 'approach':
+          // Il arrive pour attaquer : c'est souvent un coup fort, armé d'un peu plus loin
+          if (plan.thenAttack && plan.heavy === undefined && dist < HEAVY_RANGE) {
+            plan.heavy = idleTimer <= 0 && chance(P.heavy);
+            if (plan.heavy) {
+              startHeavy();
+              return input;
+            }
+          }
           if (dist > IDEAL_DISTANCE) {
             input.moveX = toOpp.x;
             input.moveZ = toOpp.z;
@@ -291,6 +428,10 @@ export function createBot(level = 'medium') {
           }
           break;
         case 'retreat': {
+          if (plan.thenHeavy && (plan.frames <= 1 || dist > 2.1) && self.state === 'free') {
+            startHeavy();
+            return input;
+          }
           // Recule, mais en évitant de se coincer contre les cordes.
           const awayX = -toOpp.x - self.pos.x * 0.08;
           const awayZ = -toOpp.z - self.pos.z * 0.08;

@@ -2,9 +2,11 @@
 // En haut : animés. En bas : une planche fixe (enregistrée dans photos/_corps.png)
 // avec repos, silhouettes en ombre, marche, attente et victoire.
 // corps.html?planche=coups : les coups et états de combat (photos/_coups.png).
+// Ajouter style=toon pour l'apparence dessin animé (photos/_coupstoon.png).
 
 import * as THREE from 'three';
 import { CHARACTERS } from '../fighters/characters.js';
+import { MOVES } from '../fighters/moves.js';
 import { buildFigure, poseFigure } from '../render/figure.js';
 
 const EXAGGERATION = 1.5;
@@ -17,15 +19,22 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(2, 4, 6);
 scene.add(sun);
 
-const makeFigure = (c) => buildFigure(c.carnivalLook, { badgeColor: c.color, style: 'papier', exaggeration: EXAGGERATION });
-const sheetName = new URLSearchParams(location.search).get('planche') === 'coups' ? 'coups' : 'corps';
+const params = new URLSearchParams(location.search);
+const toon = params.get('style') === 'toon'; // l'apparence actuelle du jeu
+const makeFigure = (c) =>
+  toon
+    ? buildFigure(c.look, { badgeColor: c.color })
+    : buildFigure(c.carnivalLook, { badgeColor: c.color, style: 'papier', exaggeration: EXAGGERATION });
+const fights = params.get('planche') === 'coups';
+const sheetName = (fights ? 'coups' : 'corps') + (toon ? 'toon' : '');
 
 const makeFighter = (speed = 0, state = 'free') => ({
-  state, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 0, attack: { comboStep: 1 },
+  state, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 10, attack: { comboStep: 1, arm: -1 },
+  guardFlash: 0, parryFlash: false, dodge: null,
 });
-const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim }) =>
-  poseFigure(fig, makeFighter(speed, anim ? 'attack' : state), {
-    attacking: !!anim, anim, ext: 1, activeProgress: 0.5, move: { startup: -1, teleport: { frame: 0 } }, t, runPhase, celebrate,
+const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, dodge = null }) =>
+  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), dodge, stateFrame: frame ?? 10 }, {
+    attacking: !!anim, anim, ext: 1, activeProgress: 0.5, move: frame !== null ? MOVES[anim] : { startup: -1, teleport: { frame: 0 } }, t, runPhase, celebrate,
   });
 
 // --- Planche fixe ---
@@ -44,6 +53,18 @@ function drawSheet() {
     { label: 'Garde', turn: 0.6, t: 1, state: 'block' },
     { label: 'Poing', turn: 1.1, t: 1, anim: 'punch' },
     { label: 'Pied', turn: 1.1, t: 1, anim: 'kick' },
+    { label: 'Garde (face)', turn: 0, t: 1, state: 'block' },
+    { label: 'Esquive gauche', turn: 0, t: 1, state: 'dodge', dodge: { kind: 'side', side: 1 } },
+    { label: 'Esquive droite', turn: 0, t: 1, state: 'dodge', dodge: { kind: 'side', side: -1 } },
+    { label: 'Se baisser', turn: 1.1, t: 1, state: 'dodge', dodge: { kind: 'duck', side: 0 } },
+    { label: 'Reculer', turn: 1.1, t: 1, state: 'dodge', dodge: { kind: 'back', side: 0 } },
+    // (frame : image du coup ; il arme, puis s'élance)
+    { label: 'Poing fort : arme', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 13 },
+    { label: 'Poing fort : s’élance', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 30 },
+    { label: 'Poing fort', turn: 0.9, t: 1, anim: 'heavyPunch' },
+    { label: 'Pied fort : arme', turn: 1.0, t: 1, anim: 'heavyKick', frame: 13 },
+    { label: 'Pied fort : s’élance', turn: 1.0, t: 1, anim: 'heavyKick', frame: 32 },
+    { label: 'Pied fort', turn: 0.6, t: 1, anim: 'heavyKick' },
     { label: 'Charge', turn: 1.1, t: 1, anim: 'charge' },
     { label: 'Massue', turn: 1.1, t: 1, anim: 'hammer' },
     { label: 'Touché', turn: 0.6, t: 1, state: 'hitstun' },
@@ -58,7 +79,7 @@ function drawSheet() {
     { label: 'Attente', turn: 0.35, t: 3, idle: true },
     { label: 'Victoire', turn: 0, t: 0.95, celebrate: true },
   ];
-  const rows = sheetName === 'coups' ? fightRows : bodyRows;
+  const rows = fights ? fightRows : bodyRows;
   const sheet = document.createElement('canvas');
   sheet.width = W * CHARACTERS.length;
   sheet.height = H * rows.length;
@@ -72,7 +93,7 @@ function drawSheet() {
       fig.idleSince = null;
       if (row.idle) pose(fig, { t: 0 }); // l'attente commence à t = 0
       // La cadence du perso est compensée : tout le monde est au même moment du pas
-      const runPhase = (row.phase ?? 0) / fig.motion.gait.cadence;
+      const runPhase = (row.phase ?? 0) / (fig.motion?.gait.cadence ?? 1);
       pose(fig, { ...row, runPhase });
       fig.root.rotation.y = row.turn;
       camera.position.set(0, 0, 8);

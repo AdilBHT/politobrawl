@@ -1,20 +1,26 @@
 // Apparence 3D d'un combattant : sa figurine (voir figure.js) + les effets qui
-// l'accompagnent (bouclier de garde, étoiles, flash, onde de choc, aura, ombre...).
+// l'accompagnent (étoiles, flash, onde de choc, aura, ombre...).
 // Ce fichier lit l'état calculé par fighter.js et l'affiche ; il ne change rien à la logique.
 
 import * as THREE from 'three';
 import { DOWN_FRAMES } from '../fighters/fighter.js';
+import { HOLD } from '../fighters/moves.js';
 import { buildFigure, poseFigure } from './figure.js';
+import { createPoseSmoother } from './fightPoses.js';
 
 // Avancement d'un coup, de 0 (au repos) à 1 (bras / jambe tendu).
 function attackExtension(f) {
   if (f.state !== 'attack') return 0;
   const { move } = f.attack;
   const t = f.stateFrame;
-  if (t <= move.startup) return t / move.startup;
+  // Coup rapide : le bras ne part qu'une fois sûr que ce n'est pas un appui long
+  const wait = move.heavy ? HOLD.waitFrame : 0;
+  if (t <= move.startup) return Math.max(0, t - wait) / (move.startup - wait);
   if (t <= move.startup + move.active) return 1;
   return Math.max(0, 1 - (t - move.startup - move.active) / move.recovery);
 }
+
+const shineColor = new THREE.Color();
 
 function disposeTree(obj) {
   obj.traverse((o) => {
@@ -31,18 +37,7 @@ export function createFighterView(scene) {
   let runPhase = 0;
   let lastTime = performance.now();
 
-  // Bouclier de garde, devant le perso.
-  const shieldMat = new THREE.MeshBasicMaterial({
-    color: 0x7fb2ff,
-    transparent: true,
-    opacity: 0.35,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), shieldMat);
-  shield.rotation.x = Math.PI / 2; // la calotte regarde vers l'avant
-  shield.position.set(0, 1.1, 0.1);
-  root.add(shield);
+  let smoothPose = null;
 
   // Étoiles qui tournent au-dessus de la tête quand on est étourdi.
   const stars = new THREE.Group();
@@ -127,6 +122,7 @@ export function createFighterView(scene) {
       }
       fig = buildFigure(char.look, { badgeColor: char.color, suitShift });
       body.add(fig.root);
+      smoothPose = createPoseSmoother(fig);
       flashMats = [fig.mats.skin, fig.mats.skinPainted, fig.mats.suit, fig.mats.shirt, fig.mats.hair, fig.mats.hairSculpt].filter(Boolean);
     },
     // Couleur de l'anneau sous les pieds, ou null pour le cacher.
@@ -176,6 +172,7 @@ export function createFighterView(scene) {
       let lean = 0;
       if (anim === 'punch' || anim === 'strike') lean = ext * 0.12;
       if (anim === 'kick') lean = -ext * 0.25;
+      if (anim === 'heavyPunch') lean = f.stateFrame <= move.startup ? 0 : 0.2 * ext; // (préparation : voir fightPoses.js)
       if (anim === 'charge' || anim === 'rush') lean = ext * 0.4;
       if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.2 * ext : 0.25 * ext;
       if (anim === 'hammer') lean = f.stateFrame <= move.startup ? -0.15 * ext : 0.4 * ext;
@@ -198,9 +195,20 @@ export function createFighterView(scene) {
 
       // Pose de la figurine (bras, jambes, visage)
       const speed = Math.hypot(f.vel.x, f.vel.z);
-      runPhase += speed * dt * 1.7;
+      // Face à l'adversaire, on marche aussi en arrière et de côté
+      let along = 1;
+      let across = 0;
+      if (f.locked && speed > 0.1) {
+        along = (f.vel.x * Math.sin(f.facing) + f.vel.z * Math.cos(f.facing)) / speed;
+        across = (f.vel.x * Math.cos(f.facing) - f.vel.z * Math.sin(f.facing)) / speed;
+      }
+      runPhase += speed * dt * 1.7 * (along < -0.3 ? -1 : 1); // en arrière, les pas s'inversent
       if (fig) {
-        poseFigure(fig, f, { anim, ext, inActive, attacking, move, activeProgress, t: now / 1000, runPhase, celebrate });
+        poseFigure(fig, f, {
+          anim, ext, inActive, attacking, move, activeProgress, t: now / 1000, runPhase, celebrate,
+          along: Math.abs(along), across,
+        });
+        smoothPose(dt, attacking || f.state === 'dodge' ? 55 : 28);
       }
 
       // Onde de choc
@@ -223,26 +231,15 @@ export function createFighterView(scene) {
       stars.visible = f.dizzy;
       if (f.dizzy) stars.rotation.y = (now / 1000) * 6;
 
-      // Bouclier : bleu en garde, flash blanc si un coup est bloqué, doré si parade ou charge.
-      const charging = anim === 'charge' && f.stateFrame <= move.startup + move.active;
-      shield.visible = f.state === 'block' || f.guardFlash > 0 || charging;
-      if (charging) {
-        shieldMat.color.set(0xffc94a);
-        shieldMat.opacity = 0.45;
-      } else if (f.guardFlash > 0) {
-        shieldMat.color.set(f.parryFlash ? 0xffd23f : 0xffffff);
-        shieldMat.opacity = 0.35 + 0.4 * (f.guardFlash / 12);
-      } else {
-        shieldMat.color.set(0x7fb2ff);
-        shieldMat.opacity = 0.35;
-      }
-
       // Clignote quand il est invincible (en se relevant).
       root.visible = !(f.invuln > 0 && Math.floor(f.invuln / 4) % 2 === 0);
 
       // Flash blanc quand on est touché
       const flash = f.hitFlash / 8;
-      for (const m of flashMats) m.emissive.setScalar(flash * 0.9);
+      // Charge que rien n'arrête : tout le corps luit, doré
+      const charging = anim === 'charge' && f.stateFrame <= move.startup + move.active;
+      const shine = charging ? 0.35 + 0.15 * Math.sin((now / 1000) * 24) : 0;
+      for (const m of flashMats) m.emissive.setScalar(flash * 0.9).add(shineColor.setRGB(shine, shine * 0.7, 0));
 
       blob.position.x = x;
       blob.position.z = z;

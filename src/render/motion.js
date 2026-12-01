@@ -1,9 +1,12 @@
 // Allure des figurines de carnaval : posture, marche, attente et victoire de chacun.
 // (Les coups, la garde, les chutes… restent communs à tous : voir poseFigure dans figure.js.)
 //
+// (Garde, esquives, coups forts et pas chassés : voir fightPoses.js.)
 // Repères : pour un bras, rotation x négative = vers l'avant ; z × side positif =
 // écarté du corps. Buste : x positif = penché en avant. Cou : x négatif = menton levé.
 // Réglages de chacun : src/fighters/bodies.js
+
+import { sideSteps } from './fightPoses.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => {
@@ -223,8 +226,10 @@ export function poseBody(fig, f, ctx) {
     const p = ctx.runPhase * gait.cadence;
     const swing = Math.sin(p);
     const [LL, RL] = fig.legs;
-    LL.hip.rotation.x = swing * 0.8 * gait.stride * s;
-    RL.hip.rotation.x = -swing * 0.8 * gait.stride * s;
+    const along = ctx.along ?? 1; // part du pas qui se fait vers l'avant (ou l'arrière)
+    LL.hip.rotation.x = swing * 0.8 * gait.stride * s * along;
+    RL.hip.rotation.x = -swing * 0.8 * gait.stride * s * along;
+    sideSteps(fig, p, ctx.across ?? 0, s);
     LL.knee.rotation.x = Math.max(0, Math.sin(p + 1.4)) * 1.2 * gait.knee * s + 0.1;
     RL.knee.rotation.x = Math.max(0, -Math.sin(p + 1.4)) * 1.2 * gait.knee * s + 0.1;
     // Bras : des poings levés vers les bras relâchés, en opposition avec les jambes

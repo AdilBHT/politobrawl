@@ -3,7 +3,7 @@
 // les ondes (projectiles) et les corps qui se poussent.
 
 import { FIGHTER_RADIUS, clampToArena, setState, angleDiff } from '../fighters/fighter.js';
-import { COMBO, GUARD, METERS } from '../fighters/moves.js';
+import { COMBO, COUNTER, DODGE, GUARD, METERS, TOUGH, dodgeProtection } from '../fighters/moves.js';
 import { ARENA_HALF_SIZE } from './arena.js';
 
 // Le corps d'un combattant, pour les coups reçus : un « cylindre arrondi »
@@ -27,12 +27,13 @@ export function getHitbox(f) {
   };
 }
 
-function touches(box, target) {
+// margin : distance en plus (une esquive compte même si le coup passe juste à côté)
+function touches(box, target, margin = 0) {
   const dh = Math.hypot(box.x - target.pos.x, box.z - target.pos.z);
   const yMin = target.pos.y + HURT_BOTTOM;
   const yMax = target.pos.y + HURT_TOP;
   const dy = box.y - Math.max(yMin, Math.min(yMax, box.y));
-  return Math.hypot(dh, dy) < box.radius + FIGHTER_RADIUS;
+  return Math.hypot(dh, dy) < box.radius + FIGHTER_RADIUS + margin;
 }
 
 // Peut-on toucher cette cible en ce moment ?
@@ -48,6 +49,7 @@ function canBeHit(target) {
 // Un coup peut-il encore toucher ? (une fois, ou plusieurs pour les rafales)
 function attackCanHit(attack, frame) {
   const { move } = attack;
+  if (attack.dodged) return false;
   if (move.hits) return attack.hitCount < move.hits && frame - attack.lastHitFrame >= move.hitInterval;
   return !attack.hasHit;
 }
@@ -75,6 +77,65 @@ function gainSuper(f, amount) {
   f.superMeter = Math.min(METERS.superMax, f.superMeter + amount);
 }
 
+// La cible est-elle en train d'éviter ce coup ? (peu importe la direction)
+function isEvading(target, move) {
+  if (target.state !== 'dodge' || !move.evade) return false;
+  return target.stateFrame <= dodgeProtection(move, target.dodge.tired);
+}
+
+// Repère pour le joueur : quand appuyer sur Esquive face au coup fort qui arrive ?
+// Renvoie null s'il n'y a rien à esquiver, sinon :
+//   left   : frames avant l'impact, total : durée complète
+//   open   : true = appuyer MAINTENANT évite le coup
+//   result : null, ou 'good' / 'bad' si l'esquive est déjà lancée (à temps / trop tôt)
+export function dodgeCue(defender, attacker) {
+  if (attacker.state !== 'attack' || !canBeHit(defender)) return null;
+  const { move, dodged, hasHit } = attacker.attack;
+  if (!move.isHeavy || dodged || hasHit || attacker.stateFrame > move.startup) return null;
+  const dash = ((move.dash.to - move.dash.from) * move.dash.speed) / 60;
+  const distance = Math.hypot(defender.pos.x - attacker.pos.x, defender.pos.z - attacker.pos.z);
+  if (distance > move.reach + move.radius + FIGHTER_RADIUS + dash + DODGE.margin) return null;
+
+  const left = move.startup + 1 - attacker.stateFrame;
+  // (le coup peut toucher un peu après le début de l'impact : on garde cette marge)
+  let result = null;
+  if (defender.state === 'dodge') {
+    const lastFrame = defender.stateFrame + left + move.active - 1;
+    result = lastFrame <= dodgeProtection(move, defender.dodge.tired) ? 'good' : 'bad';
+  }
+  const open = left + move.active - 2 <= dodgeProtection(move, defender.dodgeTired > 0);
+  return { left, total: move.startup, open, result };
+}
+
+// La cible a esquivé ! Dans la bonne direction, elle gagne le droit de contre-attaquer.
+function applyDodge(target, { attacker, move, arm = 0, projectile = false }) {
+  const { kind, side, directed, tired } = target.dodge;
+  // Contre un poing, le contre se gagne du côté EXTÉRIEUR du bras qui frappe. Les deux
+  // sont face à face : la gauche de l'un est la droite de l'autre, d'où le signe « - ».
+  const goodSide = directed && kind === move.evade && (kind !== 'side' || arm === 0 || side === -arm);
+  const counter = goodSide && !projectile;
+  const perfect = counter && !tired && target.stateFrame <= DODGE.perfect;
+  target.dodge.success = true;
+  target.dodge.successFrame = target.stateFrame;
+  target.dodgeTired = 0;
+  gainSuper(target, DODGE.superGain * (perfect ? 2 : 1));
+  if (counter) {
+    target.counterTimer = COUNTER.frames;
+    target.counterPerfect = perfect;
+  }
+  if (perfect && attacker.attack) attacker.attack.lag = COUNTER.perfectLag;
+  return {
+    type: 'dodge',
+    perfect,
+    counter,
+    heavy: false,
+    point: { x: target.pos.x, y: target.pos.y + 1.4, z: target.pos.z },
+    dir: { x: Math.sin(target.facing), z: Math.cos(target.facing) },
+    hitstop: 0,
+    combo: 0,
+  };
+}
+
 // Est-ce que le coup de l'attaquant touche la cible à cette frame ?
 // Renvoie les infos du coup (copiées, car l'attaquant peut être touché juste après).
 function checkHit(attacker, target) {
@@ -83,7 +144,13 @@ function checkHit(attacker, target) {
   const { attack } = attacker;
   if (!attackCanHit(attack, attacker.stateFrame) || !canBeHit(target)) return null;
   if (attack.move.groundOnly && !target.onGround) return null;
-  if (!touches(box, target)) return null;
+  if (attack.move.legs && attacker.onGround && !target.onGround) return null; // on saute par-dessus
+  const evading = isEvading(target, attack.move);
+  if (!touches(box, target, evading ? DODGE.margin : 0)) return null;
+  if (evading) {
+    attack.dodged = true;
+    return { dodged: true, attacker, move: attack.move, arm: attack.arm };
+  }
   attack.hasHit = true;
   attack.hitCount++;
   attack.lastHitFrame = attacker.stateFrame;
@@ -92,6 +159,7 @@ function checkHit(attacker, target) {
     move: attack.move,
     isSuper: attack.name === 'super',
     comboStep: attack.comboStep,
+    counter: attack.counter,
     lastOfRafale: attack.move.hits ? attack.hitCount >= attack.move.hits : false,
     from: { x: attacker.pos.x, z: attacker.pos.z },
     block: target.state === 'block',
@@ -103,7 +171,7 @@ function checkHit(attacker, target) {
 // Applique un coup qui a touché la cible.
 // Renvoie { type, hitstop, combo } où type vaut :
 // 'hit' (touché), 'block' (bloqué), 'parry' (parade parfaite),
-// 'guardbreak' (garde cassée), 'armor' (encaissé sans broncher), 'ko'.
+// 'guardbreak' (garde cassée), 'armor' (encaissé sans broncher), 'ko', 'counter' (posture de contre).
 function applyHit(target, info) {
   const { attacker, move, comboStep, block, blockFrame } = info;
 
@@ -155,7 +223,8 @@ function applyHit(target, info) {
       z: target.pos.z - dz * 0.45,
     },
     dir: { x: dx, z: dz },
-    heavy: knockdown || !move.isNormal,
+    heavy: knockdown || !move.isNormal || info.counter > 0,
+    counterHit: info.counter > 0, // contre après une esquive
   };
   target.shake = 6; // le perso touché tremble pendant la micro-pause
 
@@ -167,7 +236,8 @@ function applyHit(target, info) {
   if (block && facingHit && !move.unblockable) {
     // Parade parfaite : garde levée juste avant l'impact -> l'attaquant est étourdi.
     const parryWindow = GUARD.parryWindow + target.char.passive.parryBonus;
-    if (blockFrame <= parryWindow && target.blockstun === 0) {
+    // Pas contre un coup fort : celui-là, il faut l'esquiver.
+    if (!move.isHeavy && blockFrame <= parryWindow && target.blockstun === 0) {
       if (!info.projectile) stun(attacker, GUARD.parryStun, true);
       target.guardFlash = 12;
       target.parryFlash = true;
@@ -182,7 +252,12 @@ function applyHit(target, info) {
       target.hitFlash = 8;
       return { ...fx, type: 'guardbreak', hitstop: 8, combo: comboStep };
     }
-    // Coup bloqué : pas de dégâts, juste un petit recul.
+    // Coup bloqué : juste un petit recul. Un coup fort fait quand même un peu mal.
+    if (move.isHeavy) {
+      const chip = Math.round(move.damage * GUARD.heavyChip * attacker.char.stats.power * target.char.stats.defense);
+      target.health = Math.max(1, target.health - Math.max(1, chip));
+      target.sinceHit = 0;
+    }
     target.blockstun = Math.round(move.hitstun * GUARD.blockstunRatio);
     push(target, dx, dz, move.knockback * GUARD.blockPushback);
     target.guardFlash = 8;
@@ -193,10 +268,20 @@ function applyHit(target, info) {
   }
 
   // --- Touché ! ---
+  const punished = target.state === 'dodge'; // en pleine esquive ratée
+  // Coup fort déjà armé : un coup rapide ne l'arrête plus (sauf un contre)
+  const tough =
+    target.state === 'attack' && move.isNormal && !info.counter &&
+    target.stateFrame >= (target.attack.move.toughFrom ?? Infinity) &&
+    target.stateFrame <= target.attack.move.startup + target.attack.move.active;
+  const counterDamage = info.counter === 2 ? COUNTER.perfectDamage : info.counter ? COUNTER.damage : 1;
   const damage = Math.max(
     1,
     Math.round(
       move.damage *
+        counterDamage *
+        (tough ? TOUGH.damage : 1) *
+        (punished ? DODGE.punish : 1) *
         (finisher ? COMBO.finisherDamage * attacker.char.passive.comboBonus : 1) *
         attacker.char.stats.power *
         target.char.stats.defense,
@@ -205,13 +290,14 @@ function applyHit(target, info) {
   target.health = Math.max(0, target.health - damage);
   target.hitFlash = 8;
   target.sinceHit = 0;
+  target.counterTimer = 0; // touché : contre perdu
   gainSuper(target, damage * METERS.superGainTaken);
   if (!info.isSuper) gainSuper(attacker, damage * METERS.superGainDealt * attacker.char.passive.superRate);
 
-  // Coup encaissé sans broncher (charge « blindée »)
+  // Coup encaissé sans broncher (charge « blindée », ou coup fort déjà armé)
   const armored =
     target.state === 'attack' && target.attack.move.armor && target.stateFrame <= target.attack.move.startup + target.attack.move.active;
-  if (armored && target.health > 0) return { ...fx, type: 'armor', hitstop: 5, combo: 0 };
+  if ((armored || tough) && target.health > 0) return { ...fx, type: 'armor', hitstop: 5, combo: 0 };
 
   target.facing = move.throwBehind ? Math.atan2(dx, dz) + Math.PI : towardAttacker; // se tourne vers l'attaquant
   const ko = target.health <= 0;
@@ -229,7 +315,7 @@ function applyHit(target, info) {
   }
 
   if (move.dizzy) stun(target, move.dizzy, true);
-  else stun(target, move.hitstun);
+  else stun(target, move.hitstun + (info.counter ? COUNTER.hitstunBonus : 0));
   push(target, dx, dz, move.knockback);
   return { ...fx, type: 'hit', hitstop: move.hitstop, combo: comboStep };
 }
@@ -239,7 +325,12 @@ function applyHit(target, info) {
 export function resolveExchange(a, b) {
   const hitA = checkHit(a, b);
   const hitB = checkHit(b, a);
-  return [hitA ? applyHit(b, hitA) : null, hitB ? applyHit(a, hitB) : null];
+  return [hitA ? applyContact(b, hitA) : null, hitB ? applyContact(a, hitB) : null];
+}
+
+// Le coup arrive sur la cible : touchée, ou esquivé ?
+function applyContact(target, info) {
+  return info.dodged ? applyDodge(target, info) : applyHit(target, info);
 }
 
 // « Attaquant » neutre pour les dangers de l'arène (objets qui tombent).
@@ -269,7 +360,7 @@ export function applyEnvironmentHit(target, from, spec) {
 // Pour les tests : un seul attaquant.
 export function resolveAttack(attacker, target) {
   const hit = checkHit(attacker, target);
-  return hit ? applyHit(target, hit) : null;
+  return hit ? applyContact(target, hit) : null;
 }
 
 // --- Ondes (projectiles) ---------------------------------------------------
@@ -324,6 +415,7 @@ export function updateProjectiles(projectiles, fighters, dt) {
     if (p.spec.boomerang && p.age === Math.floor(p.spec.life / 2)) {
       p.vx = -p.vx;
       p.vz = -p.vz;
+      p.dodgedBy = null; // au retour, il faut l'esquiver à nouveau
     }
     if (p.dead || --p.life <= 0 || Math.abs(p.x) > ARENA_HALF_SIZE + 1 || Math.abs(p.z) > ARENA_HALF_SIZE + 1) {
       p.dead = true;
@@ -333,7 +425,13 @@ export function updateProjectiles(projectiles, fighters, dt) {
     for (const target of fighters) {
       if (target === p.owner || !canBeHit(target)) continue;
       if (p.spec.groundOnly && !target.onGround) continue; // on l'évite en sautant
+      if (p.dodgedBy === target) continue; // déjà esquivée : elle finit de passer
       if (!touches({ x: p.x, y: p.y, z: p.z, radius: p.spec.radius }, target)) continue;
+      if (isEvading(target, p.spec)) {
+        p.dodgedBy = target;
+        events.push({ event: applyDodge(target, { attacker: p.owner, move: p.spec, projectile: true }), attacker: p.owner });
+        continue;
+      }
       const event = applyHit(target, {
         attacker: p.owner,
         move: p.spec,

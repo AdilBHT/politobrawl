@@ -9,12 +9,13 @@ const DEAD_ZONE = 0.25;
 
 // Correspondance boutons -> actions du jeu
 const MAP = {
-  jump: [0], // A
+  dodge: [0], // A
+  jump: [4], // LB
   punch: [2], // X
   kick: [3], // Y
   special: [1], // B
   super: [5], // RB
-  guard: [4, 6, 7], // LB, LT, RT
+  guard: [6, 7], // LT, RT (les gâchettes)
 };
 
 export function createGamepads() {
@@ -56,8 +57,11 @@ export function createGamepads() {
             moveZ: y, // haut du stick = vers le fond de l'arène
             jumpHeld: isHeld('jump'),
             jumpPressed: wasPressed('jump'),
+            dodgePressed: wasPressed('dodge'),
             punchPressed: wasPressed('punch'),
+            punchHeld: isHeld('punch'), // (appui long = coup fort)
             kickPressed: wasPressed('kick'),
+            kickHeld: isHeld('kick'),
             specialPressed: wasPressed('special'),
             superPressed: wasPressed('super'),
             guardHeld: isHeld('guard'),

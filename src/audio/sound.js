@@ -128,6 +128,29 @@ export function createSound() {
     whooshHeavy() {
       noise({ from: vary(300), to: 1400, q: 1.2, duration: 0.18, volume: 0.18 });
     },
+    // Coup fort qui s'arme : petite montée (un avertissement)
+    windup() {
+      tone({ type: 'triangle', from: vary(170), to: 520, duration: 0.36, volume: 0.16, attack: 0.05 });
+      noise({ from: 300, to: 1500, q: 2, duration: 0.36, volume: 0.06 });
+    },
+    // « Maintenant ! » : il s'élance, c'est le moment d'esquiver
+    now() {
+      tone({ type: 'triangle', from: 988, duration: 0.09, volume: 0.22 });
+      tone({ type: 'triangle', from: 1480, duration: 0.14, volume: 0.2, delay: 0.05 });
+    },
+    // Esquive : froissement de costume
+    dodge() {
+      noise({ from: vary(900), to: 350, q: 0.9, duration: 0.13, volume: 0.14 });
+    },
+    // Coup évité de peu : l'air siffle à l'oreille
+    dodged() {
+      noise({ filter: 'highpass', from: 1500, to: 5500, duration: 0.2, volume: 0.22 });
+      tone({ from: 700, to: 1050, duration: 0.12, volume: 0.1 });
+    },
+    perfectDodge() {
+      noise({ filter: 'highpass', from: 1200, to: 6000, duration: 0.45, volume: 0.22 });
+      [880, 1320, 1760].forEach((f, i) => tone({ from: f, duration: 0.4, volume: 0.13, delay: i * 0.06 }));
+    },
     jump() {
       tone({ from: vary(280), to: 560, duration: 0.1, volume: 0.08 });
     },

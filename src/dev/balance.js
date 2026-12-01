@@ -10,6 +10,7 @@
 import * as F from '../fighters/fighter.js';
 import * as C from '../game/combat.js';
 import { createBot } from '../ai/bot.js';
+import { COUNTER } from '../fighters/moves.js';
 import { createMatch } from '../game/match.js';
 import { CHARACTERS } from '../fighters/characters.js';
 
@@ -19,19 +20,25 @@ const NONE = {
   moveZ: 0,
   jumpHeld: false,
   jumpPressed: false,
+  dodgePressed: false,
   punchPressed: false,
+  punchHeld: false,
   kickPressed: false,
+  kickHeld: false,
   specialPressed: false,
   superPressed: false,
   guardHeld: false,
 };
 
 // Joue un match complet entre deux IA. Renvoie 0 (A gagne), 1 (B gagne), -1 (nul) ou null.
-export function playMatch(charA, charB, levelA, levelB = levelA) {
+// stats (facultatif) : compte les événements (touché, bloqué, esquivé...).
+export function playMatch(charA, charB, levelA, levelB = levelA, stats = null) {
   const a = F.createFighter({}, charA);
   const b = F.createFighter({}, charB);
   const botA = createBot(levelA);
   const botB = createBot(levelB);
+  a.heavyDelay = botA.heavyDelay;
+  b.heavyDelay = botB.heavyDelay;
   const projectiles = [];
   let winner = null;
   const match = createMatch({
@@ -47,15 +54,16 @@ export function playMatch(charA, charB, levelA, levelB = levelA) {
   });
   match.restart();
   let hitstop = 0;
+  let slowmo = 0; // ralenti d'une esquive parfaite (comme dans main.js)
   for (let i = 0; i < 60 * 60 * 6 && winner === null; i++) {
     const fighting = match.fighting;
     const ia = fighting ? botA.think(a, b, projectiles) : NONE;
     const ib = fighting ? botB.think(b, a, projectiles) : NONE;
-    const frozen = hitstop > 0;
+    const frozen = hitstop > 0 || (slowmo > 0 && slowmo-- % 3 !== 0);
     F.bufferInput(a, ia, 1 / 60, frozen);
     F.bufferInput(b, ib, 1 / 60, frozen);
     if (frozen) {
-      hitstop--;
+      if (hitstop > 0) hitstop--;
       continue;
     }
     F.updateFighter(a, ia, 1 / 60, b);
@@ -68,8 +76,27 @@ export function playMatch(charA, charB, levelA, levelB = levelA) {
       }
       f.superStarted = false;
     }
+    if (stats) {
+      for (const f of [a, b]) {
+        if (f.attack?.move.isHeavy && f.stateFrame === 1) stats['coup fort lancé'] = (stats['coup fort lancé'] ?? 0) + 1;
+        if (f.state === 'dodge' && f.stateFrame === 1) {
+          const other = f === a ? b : a;
+          const threat = other.state === 'attack' || projectiles.some((p) => p.owner === other);
+          const key = threat ? 'esquive tentée' : 'esquive pour rien';
+          stats[key] = (stats[key] ?? 0) + 1;
+        }
+      }
+    }
     const [e1, e2] = C.resolveExchange(a, b);
     hitstop = Math.max(e1?.hitstop ?? 0, e2?.hitstop ?? 0);
+    for (const e of [e1, e2]) {
+      if (!e) continue;
+      if (e.perfect) slowmo = COUNTER.slowmo;
+      if (stats) {
+        const kind = e.perfect ? 'esquive parfaite' : e.type === 'dodge' ? 'esquive' : e.counterHit ? 'contre' : e.type;
+        stats[kind] = (stats[kind] ?? 0) + 1;
+      }
+    }
     for (const { event } of C.updateProjectiles(projectiles, [a, b], 1 / 60)) {
       hitstop = Math.max(hitstop, event.hitstop);
     }

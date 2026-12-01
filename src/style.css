@@ -492,6 +492,64 @@ body.menu-open #fullscreen {
   opacity: 0.85;
 }
 
+/* Conseils du mode Entraînement */
+#coach {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  max-width: min(680px, 90vw);
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 12px;
+  background: rgba(20, 14, 30, 0.82);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  white-space: pre-wrap;
+  pointer-events: none; /* ne bloque jamais un appui */
+  opacity: 0;
+}
+
+#coach.show {
+  opacity: 1;
+}
+
+#coach.urgent,
+#coach.wait,
+#coach.go {
+  background: #ffcf3f;
+  color: #1a1014;
+  font-size: 21px;
+  font-weight: 900;
+}
+
+#coach.wait {
+  background: #ffa23d;
+}
+
+#coach.go {
+  background: #35ff7d;
+}
+
+/* Au doigt : entre le joystick et les boutons, au-dessus du bouton plein écran */
+body.touch #coach {
+  left: 165px;
+  right: 285px;
+  bottom: 62px;
+  width: fit-content;
+  max-width: none;
+  margin: 0 auto;
+  transform: none;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+body.touch #coach.urgent,
+body.touch #coach.wait,
+body.touch #coach.go {
+  font-size: 16px;
+}
+
 #hud .help b {
   letter-spacing: 2px;
   margin-right: 4px;
@@ -590,12 +648,23 @@ body.touch #hud .help {
   filter: brightness(1.3);
 }
 
-.btn-jump {
+/* Esquive : le plus gros bouton, juste sous le pouce */
+.btn-dodge {
   right: 0;
   bottom: 0;
-  width: 84px;
-  height: 84px;
-  background: rgba(60, 170, 90, 0.75);
+  width: 92px;
+  height: 92px;
+  font-size: 16px !important;
+  background: rgba(40, 175, 110, 0.85);
+}
+
+.btn-jump {
+  right: 92px;
+  bottom: 168px;
+  width: 54px;
+  height: 54px;
+  font-size: 12px !important;
+  background: rgba(90, 110, 130, 0.7);
 }
 
 .btn-punch {

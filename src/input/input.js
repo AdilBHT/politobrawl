@@ -10,6 +10,11 @@ import { createKeyboard } from './keyboard.js';
 import { createTouchControls } from './touch.js';
 import { createGamepads } from './gamepad.js';
 
+const BUTTONS = [
+  'jumpHeld', 'jumpPressed', 'dodgePressed', 'punchPressed', 'punchHeld', 'kickPressed', 'kickHeld',
+  'specialPressed', 'superPressed', 'guardHeld',
+];
+
 function clamp1(v) {
   return Math.max(-1, Math.min(1, v));
 }
@@ -21,8 +26,11 @@ function merge(...inputs) {
     moveZ: 0,
     jumpHeld: false,
     jumpPressed: false,
+    dodgePressed: false,
     punchPressed: false,
+    punchHeld: false,
     kickPressed: false,
+    kickHeld: false,
     specialPressed: false,
     superPressed: false,
     guardHeld: false,
@@ -31,8 +39,8 @@ function merge(...inputs) {
     if (!i) continue;
     out.moveX += i.moveX;
     out.moveZ += i.moveZ;
-    for (const k of ['jumpHeld', 'jumpPressed', 'punchPressed', 'kickPressed', 'specialPressed', 'superPressed', 'guardHeld']) {
-      out[k] = out[k] || i[k];
+    for (const k of BUTTONS) {
+      out[k] = out[k] || !!i[k];
     }
   }
   out.moveX = clamp1(out.moveX);

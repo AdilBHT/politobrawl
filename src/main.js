@@ -12,17 +12,18 @@ import {
   MAX_HEALTH,
 } from './fighters/fighter.js';
 import { getCharacter } from './fighters/characters.js';
-import { METERS } from './fighters/moves.js';
+import { COUNTER, METERS } from './fighters/moves.js';
 import {
   resolveExchange,
   separateFighters,
   getHitbox,
   spawnProjectile,
   updateProjectiles,
+  dodgeCue,
 } from './game/combat.js';
 import { createMatch } from './game/match.js';
 import { createSparring } from './ai/sparring.js';
-import { createBot } from './ai/bot.js';
+import { createBot, DIFFICULTIES } from './ai/bot.js';
 import { createScene } from './render/scene.js';
 import { createFighterView } from './render/fighterView.js';
 import { createProjectileView } from './render/projectileView.js';
@@ -33,6 +34,7 @@ import { createPortraits } from './render/portraits.js';
 import { CHARACTERS } from './fighters/characters.js';
 import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
+import { createCoach } from './ui/coach.js';
 import { createMenus } from './ui/menus.js';
 import { setupFullscreen } from './ui/fullscreen.js';
 import { createSettings } from './ui/settings.js';
@@ -62,6 +64,7 @@ const view = createScene(document.getElementById('game'));
 view.setArena('hemicycle');
 const controls = createInput();
 const hud = createHud();
+const coach = createCoach(); // conseils du mode Entraînement
 
 const SPAWNS = [
   { x: -2.5, z: 0, facing: Math.PI / 2 },
@@ -131,8 +134,11 @@ const NO_INPUT = {
   moveZ: 0,
   jumpHeld: false,
   jumpPressed: false,
+  dodgePressed: false,
   punchPressed: false,
+  punchHeld: false,
   kickPressed: false,
+  kickHeld: false,
   guardHeld: false,
   confirmPressed: false,
 };
@@ -140,7 +146,7 @@ const NO_INPUT = {
 const game = {
   hitstop: 0, // frames de micro-pause restantes (tout est figé à l'impact)
   superFreeze: 0, // arrêt sur image au lancement d'un super
-  slowmo: 0, // ralenti après un K.O.
+  slowmo: 0, // ralenti après un K.O. ou une esquive parfaite
   paused: false,
   inMatch: false,
   showHitboxes: false,
@@ -148,6 +154,8 @@ const game = {
   arena: 'hemicycle',
   superUser: null, // qui lance son super (la caméra se rapproche de lui)
   koTarget: null, // qui vient d'être mis K.O. (la caméra le suit pendant le ralenti)
+  cueSound: false, // petit son au bon moment pour esquiver (Entraînement et Stagiaire)
+  cueOpen: false, // le bon moment avait-il déjà commencé ? (pour ne jouer le son qu'une fois)
   localSide: 0, // côté du joueur de cet appareil (en ligne, l'invité joue à droite = 1)
 };
 let nextProjectileId = 1;
@@ -161,7 +169,10 @@ function emit(kind, data) {
 }
 // Version « transportable » d'un événement de coup (sans références d'objets)
 function slimEvent(e) {
-  return { type: e.type, combo: e.combo, heavy: e.heavy, point: e.point, dir: e.dir };
+  return {
+    type: e.type, combo: e.combo, heavy: e.heavy, point: e.point, dir: e.dir,
+    perfect: e.perfect, counter: e.counter, counterHit: e.counterHit,
+  };
 }
 
 // Affichage piloté par le match (chrono, manches, messages), recopié chez l'invité
@@ -185,7 +196,7 @@ const matchHud = {
 };
 
 // Ce qu'on surveille d'une frame à l'autre pour déclencher sons et poussière.
-const watch = fighters.map(() => ({ onGround: true, attack: null }));
+const watch = fighters.map(() => ({ onGround: true, attack: null, dodgeFrame: -1 }));
 
 const match = createMatch({
   hud: matchHud,
@@ -195,7 +206,8 @@ const match = createMatch({
     resetFighter(rival, SPAWNS[1]);
     projectiles.length = 0;
     effects.clear();
-    props.reset(game.arena, propsSetting.enabled, fighters);
+    // (pas d'objets ni de dangers à l'entraînement : on se concentre sur les esquives)
+    props.reset(game.arena, propsSetting.enabled && game.mode !== 'training', fighters);
     game.hitstop = 0;
     game.slowmo = 0;
     game.superFreeze = 0;
@@ -263,12 +275,19 @@ const menus = createMenus({
       opponentBrain = null; // le joueur 2 est un humain
       hud.setNames(c1.name, c2.name, ['J1', 'J2']);
     } else if (mode === 'training') {
-      opponentBrain = createSparring();
+      opponentBrain = createSparring({ heaviesOnly: () => coach.heaviesOnly });
       hud.setNames(c1.name, `${c2.name} · entraînement`);
     } else {
       opponentBrain = createBot(level);
       hud.setNames(c1.name, `${c2.name} · ${roundName ?? opponentBrain.label}`);
     }
+    player.heavyDelay = 0;
+    rival.heavyDelay = opponentBrain?.heavyDelay ?? 0;
+    game.cueSound = mode === 'training' || !!DIFFICULTIES[opponentBrain?.level]?.cueSound;
+    game.cueOpen = false;
+    match.state.endless = mode === 'training';
+    coach.setEnabled(mode === 'training');
+    document.body.classList.toggle('training', mode === 'training');
     game.paused = false;
     game.inMatch = true;
     if (isGuest()) {
@@ -295,7 +314,8 @@ const menus = createMenus({
     game.paused = false;
     game.inMatch = false;
     controls.setMode('solo');
-    document.body.classList.remove('versus', 'online');
+    document.body.classList.remove('versus', 'online', 'training');
+    coach.setEnabled(false);
     lagBanner.classList.remove('show');
     if (online.role) {
       online.send({ t: 'bye' }); // on prévient l'autre joueur
@@ -364,8 +384,21 @@ function announce(event, attackerSide) {
     return;
   }
 
+  // Esquive réussie
+  if (event.type === 'dodge') {
+    hud.callout(defenderSide, event.perfect ? 'ESQUIVE PARFAITE !' : event.counter ? 'ESQUIVÉ ! À TOI !' : 'ESQUIVÉ');
+    effects.play(event.perfect ? 'perfectDodge' : 'dodge', point, dir);
+    sound.play(event.perfect ? 'perfectDodge' : 'dodged');
+    if (event.perfect) {
+      game.slowmo = Math.max(game.slowmo, COUNTER.slowmo);
+      if (defenderSide === game.localSide) vibrate(25);
+    }
+    return;
+  }
+
   if (event.type === 'parry') hud.callout(defenderSide, 'PARADE !');
   else if (event.type === 'guardbreak') hud.callout(attackerSide, 'GARDE CASSÉE !');
+  else if (event.counterHit) hud.callout(attackerSide, 'CONTRE !');
   else if (event.combo >= 2) hud.callout(attackerSide, `${event.combo} COUPS${event.combo >= 3 ? ' !' : ''}`);
 
   switch (event.type) {
@@ -464,17 +497,29 @@ function handlePropEvent(e, replay = false) {
 // Sons et poussière liés aux mouvements (coups qui partent, sauts, atterrissages...).
 function watchMovement(f, side) {
   const w = watch[side];
-  // Un coup vient de partir
-  if (f.state === 'attack' && f.attack !== w.attack) {
-    const anim = f.attack.move.anim;
-    if (anim === 'shout') sound.play('shout');
+  // Un coup vient de partir (on attend de savoir s'il est rapide ou fort)
+  const started = f.state === 'attack' && !f.attack.charging ? f.attack : null;
+  if (started && started !== w.attack) {
+    const { anim, isHeavy } = started.move;
+    if (isHeavy) sound.play('windup'); // il arme son coup : attention !
+    else if (anim === 'shout') sound.play('shout');
     else if (anim === 'flash') sound.play('shutter');
     else if (anim !== 'slam') sound.play(anim === 'punch' ? 'whoosh' : 'whooshHeavy');
   }
-  w.attack = f.state === 'attack' ? f.attack : null;
+  w.attack = started;
+
+  // Une esquive commence
+  const dodgeFrame = f.state === 'dodge' ? f.stateFrame : -1;
+  if (dodgeFrame >= 0 && (w.dodgeFrame < 0 || dodgeFrame < w.dodgeFrame)) {
+    sound.play('dodge');
+    effects.play('land', f.pos.x, f.pos.z);
+  }
+  w.dodgeFrame = dodgeFrame;
 
   if (f.state === 'attack') {
     const move = f.attack.move;
+    // Coup fort : le « fouit » arrive quand le coup part vraiment
+    if (move.isHeavy && f.stateFrame === move.startup) sound.play('whooshHeavy');
     // Onde de choc : au moment où le perso frappe le sol
     if (move.anim === 'slam' && f.stateFrame === move.startup + 1) {
       sound.play('slam');
@@ -543,6 +588,16 @@ function simulate(dt, p1Raw, p2Raw) {
   // Ralenti après un K.O. : le jeu n'avance qu'une frame sur trois.
   const frozen =
     game.superFreeze > 0 || game.hitstop > 0 || (game.slowmo > 0 && game.slowmo-- % 3 !== 0);
+  // Entraînement : le coach suit le joueur (même pendant une micro-pause)
+  if (game.mode === 'training' && fighting) {
+    coach.step(player, rival, playerInput.dodgePressed);
+    rival.heavyDelay = coach.heavyDelay;
+  }
+  // Petit son quand c'est le moment d'esquiver
+  const cueOpen = game.cueSound && player.state !== 'dodge' && !!dodgeCue(player, rival)?.open;
+  if (cueOpen && !game.cueOpen) sound.play('now');
+  game.cueOpen = cueOpen;
+
   bufferInput(player, playerInput, dt, frozen);
   bufferInput(rival, rivalInput, dt, frozen);
 
@@ -563,6 +618,10 @@ function simulate(dt, p1Raw, p2Raw) {
 
   updateFighter(player, playerInput, dt, rival);
   updateFighter(rival, rivalInput, dt, player);
+  // Entraînement : la vie remonte toute seule au bout de 1,5 s sans être touché
+  if (game.mode === 'training') {
+    for (const f of fighters) if (f.sinceHit > 90 && f.state !== 'ko') f.health = Math.min(MAX_HEALTH, f.health + 1);
+  }
   separateFighters(player, rival);
   fighters.forEach(watchMovement);
 
@@ -587,9 +646,16 @@ function simulate(dt, p1Raw, p2Raw) {
   });
 
   // Les deux peuvent se toucher en même temps (coups simultanés).
+  const rivalMove = rival.attack?.move; // (pour le coach : le coup peut s'arrêter à l'impact)
   const [e1, e2] = resolveExchange(player, rival);
-  if (e1) announce(e1, 0);
-  if (e2) announce(e2, 1);
+  if (e1) {
+    announce(e1, 0);
+    if (e1.type === 'armor' && rivalMove?.isHeavy) coach.onArmor();
+  }
+  if (e2) {
+    announce(e2, 1);
+    coach.onEvent(e2, rivalMove);
+  }
   let hitstop = Math.max(e1?.hitstop ?? 0, e2?.hitstop ?? 0);
 
   // Ondes en vol
@@ -633,12 +699,12 @@ function takeGuestInput() {
     // Plus de nouvelles de l'invité depuis 15 frames : on considère qu'il a tout lâché
     // (sinon son perso continuerait de marcher tout seul).
     if (++framesWithoutGuestInput > 15) lastGuestInput = { ...NO_INPUT };
-    return { ...lastGuestInput, jumpPressed: false, punchPressed: false, kickPressed: false, specialPressed: false, superPressed: false };
+    return { ...lastGuestInput, jumpPressed: false, dodgePressed: false, punchPressed: false, kickPressed: false, specialPressed: false, superPressed: false };
   }
   framesWithoutGuestInput = 0;
   const merged = { ...guestInputs[guestInputs.length - 1] };
   for (const i of guestInputs) {
-    for (const k of ['jumpPressed', 'punchPressed', 'kickPressed', 'specialPressed', 'superPressed']) merged[k] = merged[k] || i[k];
+    for (const k of ['jumpPressed', 'dodgePressed', 'punchPressed', 'kickPressed', 'specialPressed', 'superPressed']) merged[k] = merged[k] || i[k];
   }
   guestInputs.length = 0;
   lastGuestInput = merged;
@@ -660,7 +726,7 @@ function sendSnapshot() {
 
 const PHASES = new Set(['waiting', 'intro', 'fight', 'roundOver', 'matchOver']);
 const HUD_METHODS = new Set(['setTimer', 'setRounds', 'showMessage']);
-const EVENT_TYPES = new Set(['hit', 'block', 'parry', 'guardbreak', 'armor', 'ko', 'counter']);
+const EVENT_TYPES = new Set(['hit', 'block', 'parry', 'guardbreak', 'armor', 'ko', 'counter', 'dodge']);
 
 // Chez l'invité : envoie ses commandes, puis affiche les photos reçues.
 function guestUpdate(input) {
@@ -899,9 +965,11 @@ function render(alpha) {
       // K.O. : la caméra suit le perso qui tombe, un peu plus près.
       view.followCamera(game.koTarget.pos, dt, 0.8);
     } else {
-      // Normal : on vise le milieu des deux combattants, et on recule s'ils sont loin.
+      // Normal : on vise le milieu des deux combattants. De près, la caméra s'approche
+      // (pour bien voir les coups venir) ; s'ils sont loin, elle recule.
+      // Pendant le ralenti d'une esquive parfaite, elle s'approche encore.
       const dist = Math.hypot(player.pos.x - rival.pos.x, player.pos.z - rival.pos.z);
-      const zoom = Math.max(0.9, Math.min(1.25, 0.9 + (dist - 3) * 0.05));
+      const zoom = Math.max(0.66, Math.min(1.25, 0.66 + (dist - 1.5) * 0.09)) * (game.slowmo > 0 ? 0.85 : 1);
       const middle = { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 };
       view.followCamera(middle, dt, zoom);
     }
@@ -918,7 +986,12 @@ function render(alpha) {
   view.render();
 }
 
-startLoop({ update, render, runWhenHidden: () => game.mode === 'online' && game.inMatch });
+startLoop({
+  update,
+  render,
+  runWhenHidden: () => game.mode === 'online' && game.inMatch,
+  timeScale: () => (game.paused || game.mode !== 'training' ? 1 : coach.timeScale),
+});
 
 // En solo / à 2 : quitter l'onglet (ou l'appli sur téléphone) met le jeu en pause.
 document.addEventListener('visibilitychange', () => {

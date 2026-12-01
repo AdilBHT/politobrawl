@@ -4,14 +4,24 @@
 //   - startup  (préparation) : on arme le coup, il ne touche pas encore
 //   - active   (impact)      : le coup peut toucher pendant ces frames
 //   - recovery (récupération): on revient en garde, on ne peut rien faire
-// Un coup rapide (poing) a une préparation courte ; un coup puissant (pied)
-// est plus lent mais fait plus mal.
+// Deux familles de coups :
+//   - coups RAPIDES (appui court) : trop rapides pour être esquivés par réflexe,
+//     il faut les bloquer (ou les deviner) ;
+//   - coups FORTS (appui long) : le perso arme son coup, on a le temps de le voir
+//     et d'esquiver. La parade parfaite ne marche pas contre eux.
+//
+// Esquive : le bon MOMENT fait éviter le coup, la bonne DIRECTION donne un contre.
+// evade = la direction qui donne le contre (null = coup impossible à esquiver :
+// il faut sauter ou s'écarter) :
+//   'side' (gauche ou droite), 'duck' (se baisser), 'back' (reculer le buste)
 
 export const MOVES = {
   punch: {
     isNormal: true, // coup de base (compte dans les combos)
     anim: 'punch',
-    startup: 4,
+    evade: 'side',
+    heavy: 'heavyPunch', // le coup fort obtenu en gardant le bouton appuyé
+    startup: 7,
     active: 3,
     recovery: 9,
     damage: 5, // points de vie retirés (sur 100)
@@ -27,7 +37,10 @@ export const MOVES = {
   kick: {
     isNormal: true,
     anim: 'kick',
-    startup: 8,
+    evade: 'back',
+    legs: true, // vise les jambes : on peut aussi sauter par-dessus
+    heavy: 'heavyKick',
+    startup: 10,
     active: 4,
     recovery: 15,
     damage: 8,
@@ -40,6 +53,95 @@ export const MOVES = {
     lunge: 3,
     launch: 7,
   },
+  // Poing fort : une grosse droite (ou gauche) bien droite -> esquive sur le côté
+  heavyPunch: {
+    anim: 'heavyPunch',
+    evade: 'side',
+    isHeavy: true,
+    startup: 42, // 0,7 s pour le voir venir
+    active: 4,
+    recovery: 24,
+    track: 34, // pendant ces frames, il suit encore l'adversaire des yeux...
+    stalk: 2.4, // ... et avance vers lui (m/s)
+    toughFrom: 6, // ensuite, les coups rapides ne l'arrêtent plus : il faut esquiver !
+    damage: 20, // dangereux, mais on le voit venir
+    reach: 1.05,
+    height: 1.3,
+    radius: 0.5,
+    dash: { from: 37, to: 44, speed: 8 },
+    knockback: 8,
+    hitstun: 34,
+    hitstop: 9,
+    launch: 4,
+  },
+  // Pied fort : grand coup de pied circulaire, en hauteur -> on se baisse
+  heavyKick: {
+    anim: 'heavyKick',
+    evade: 'duck',
+    isHeavy: true,
+    startup: 44,
+    active: 6,
+    recovery: 25,
+    track: 35,
+    stalk: 2.4,
+    toughFrom: 6,
+    damage: 18,
+    reach: 0.85,
+    height: 1.4,
+    radius: 0.85, // balaie large
+    dash: { from: 38, to: 45, speed: 6 },
+    knockdown: true,
+    knockback: 8,
+    hitstun: 30,
+    hitstop: 10,
+    launch: 5,
+  },
+};
+
+// Appui court ou appui long ?
+// Le perso commence à armer son coup, puis attend (très peu) de savoir si on
+// relâche le bouton : relâché = coup rapide, toujours appuyé = coup fort.
+export const HOLD = {
+  waitFrame: 3, // le coup rapide attend ici tant que le bouton est appuyé
+  frames: 10, // appuyé depuis 10 frames (0,17 s) : c'est un coup fort
+};
+
+// Un coup fort armé encaisse les coups rapides : il prend moins de dégâts et continue
+export const TOUGH = { damage: 0.4 };
+
+// Esquive : un seul bouton. La direction tenue compte, par rapport à l'adversaire :
+//   gauche / droite -> on penche le buste ; vers lui -> on se baisse ;
+//   à l'opposé (ou sans direction) -> on recule le buste.
+export const DODGE = {
+  protect: 28, // frames pendant lesquelles on évite les coups (forts, spéciaux, supers, ondes)
+  protectQuick: 12, // ... et les coups rapides (beaucoup plus court : il faut les deviner)
+  slowRatio: 0.45, // coup plus lent à s'armer = plus de marge (18 frames de plus -> 8 de marge)
+  perfect: 12, // coup évité moins de 12 frames (0,2 s) après l'appui = esquive parfaite
+  total: 44, // durée totale : après la protection, on est à découvert
+  steer: 6, // on peut encore donner la direction juste après l'appui (frames)
+  successLock: 5, // esquive réussie : on peut réagir après 5 frames
+  moveFrames: 9, // petit déplacement au début de l'esquive
+  sideSpeed: 3.2, // (m/s)
+  backSpeed: 3.2,
+  stillSpeed: 0.8, // sans direction : à peine un pas en arrière (pour ne pas finir dans un coin)
+  duckSpeed: 1.5,
+  margin: 0.9, // un coup qui passe à moins de 90 cm compte aussi comme esquivé (m)
+  punish: 1.25, // touché en pleine esquive (ratée) : 25 % de dégâts en plus
+  tiredFrames: 35, // ré-esquiver trop vite après une esquive ratée...
+  tiredProtect: 8, // ... protège beaucoup moins longtemps (et jamais parfaite)
+  superGain: 4, // jauge super gagnée en esquivant
+};
+
+// Contre : après une bonne esquive, le prochain poing ou pied rapide est renforcé
+// s'il a été évité dans la bonne direction (pour un poing : du côté EXTÉRIEUR du bras).
+export const COUNTER = {
+  frames: 45, // temps pour lancer son contre (0,75 s)
+  damage: 1.4, // dégâts du contre
+  perfectDamage: 1.8, // ... après une esquive parfaite
+  skip: 4, // le contre part plus vite (frames de préparation en moins)
+  hitstunBonus: 8, // l'adversaire reste sonné plus longtemps
+  perfectLag: 12, // esquive parfaite : l'attaquant met plus de temps à se remettre
+  slowmo: 33, // ... et court ralenti (frames)
 };
 
 // Combos : 3 coups enchaînés (poing ou pied, dans n'importe quel ordre).
@@ -53,12 +155,13 @@ export const COMBO = {
 
 // Garde
 export const GUARD = {
-  parryWindow: 8, // frames après avoir levé la garde où un coup reçu = parade parfaite
+  parryWindow: 8, // frames après avoir levé la garde où un coup reçu = parade parfaite (sauf coups forts)
   parryStun: 45, // l'attaquant est étourdi pendant 45 frames après une parade
   blockstunRatio: 0.6, // un coup bloqué fige le défenseur moins longtemps qu'un coup reçu
   blockPushback: 0.5, // un coup bloqué repousse deux fois moins
   guardBreakStun: 40, // garde cassée par un coup final : étourdi 40 frames
   guardBreakDamage: 0.3, // et prend 30 % des dégâts du coup
+  heavyChip: 0.25, // un coup FORT bloqué fait quand même 25 % de ses dégâts (sans mettre K.O.)
   frontAngle: 110, // la garde protège sur 110° de chaque côté (pas dans le dos)
 };
 
@@ -70,6 +173,19 @@ export const METERS = {
   superGainTaken: 0.7, // ... et par point de dégât reçu
   superGainBlock: 2, // coup bloqué (pour les deux combattants)
 };
+
+// Combien de frames une esquive protège contre ce coup.
+export function dodgeProtection(move, tired = false) {
+  if (tired) return DODGE.tiredProtect;
+  if (move.isNormal) return DODGE.protectQuick;
+  return DODGE.protect + Math.round((move.slow ?? 0) * DODGE.slowRatio);
+}
+
+// Frame d'un coup fort à partir de laquelle appuyer sur Esquive l'évite. C'est aussi
+// là que le perso s'élance (voir fightPoses.js) : on voit le bon moment sur son corps.
+export function dodgeOpensAt(move) {
+  return move.startup + move.active - 1 - dodgeProtection(move);
+}
 
 export function moveDuration(move) {
   return move.startup + move.active + move.recovery;

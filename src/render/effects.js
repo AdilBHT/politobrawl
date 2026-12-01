@@ -124,6 +124,13 @@ export function createEffects(scene) {
       spawnRing({ ...point, color: 0xffe066, from: 0.2, to: 1.6, life: 0.3 });
       spawnRing({ ...point, color: 0xffffff, from: 0.1, to: 1.0, life: 0.22 });
     },
+    // Coup évité : traînées d'air qui filent à côté de la tête
+    dodge(point, dir) {
+      sparks(point, { x: -dir.x, z: -dir.z }, 7, [0xffffff, 0xd6ecff], 6, 0.045, 0.22);
+    },
+    perfectDodge(point, dir) {
+      sparks(point, { x: -dir.x, z: -dir.z }, 16, [0xffffff, 0xffe066, 0xbfe8ff], 8, 0.07, 0.4);
+    },
     ko(point, dir) {
       sparks(point, dir, 34, [0xffffff, 0xffd23f, 0xff5a3d, 0xff8a3d], 13, 0.11, 0.55);
       for (let k = 0; k < 3; k++) {
