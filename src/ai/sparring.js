@@ -3,6 +3,7 @@
 // (le « coach » choisit le palier et affiche quoi faire, voir ui/coach.js).
 
 import { HOLD } from '../fighters/moves.js';
+import { planFeint } from './bot.js';
 
 // Ce qu'il peut faire, et à quelle fréquence (les poids font 100 en tout)
 const LESSONS = [
@@ -36,11 +37,14 @@ function pickLesson(heaviesOnly) {
 }
 
 // heaviesOnly : fonction qui dit s'il faut se limiter aux coups forts
-export function createSparring({ heaviesOnly = () => false } = {}) {
+// feintChance : fonction qui donne la part de ses coups forts qui sont des feintes
+export function createSparring({ heaviesOnly = () => false, feintChance = () => 0 } = {}) {
   let cooldown = 90; // frames avant la prochaine attaque
   let queue = []; // coups restants du combo en cours
   let nextPress = 0;
   let hold = null; // { button, frames } : appui long en cours
+  let seen = null; // son dernier coup fort (il décide une seule fois s'il feinte)
+  let feintAt = null; // frame où il annule son coup fort
 
   return {
     think(self, opponent) {
@@ -51,6 +55,18 @@ export function createSparring({ heaviesOnly = () => false } = {}) {
       if (self.state === 'hitstun' || self.state === 'knockdown' || self.state === 'ko') {
         queue = [];
         hold = null;
+      }
+
+      if (self.state === 'attack' && self.attack.move.isHeavy) {
+        if (self.attack !== seen) {
+          seen = self.attack;
+          feintAt = Math.random() < feintChance() ? planFeint(self.attack.move) : null;
+        }
+        if (feintAt !== null && self.stateFrame >= feintAt) {
+          input.guardHeld = true;
+          hold = null;
+          return input;
+        }
       }
 
       if (hold) {

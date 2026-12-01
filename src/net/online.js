@@ -13,7 +13,7 @@ import Peer from 'peerjs';
 
 // Le numéro change quand les règles du combat changent : deux versions différentes
 // du jeu ne peuvent pas se rencontrer (elles ne se comprendraient pas).
-const PREFIX = 'politobrawl-salon-v2-';
+const PREFIX = 'politobrawl-salon-v3-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sans lettres ambiguës (O/0, I/1, L)
 
 function randomCode() {

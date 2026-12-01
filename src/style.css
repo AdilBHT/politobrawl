@@ -791,6 +791,34 @@ body.touch.can-fullscreen #fullscreen {
 
 /* ---------- Jauges Spécial et Super (sous les barres de vie) ---------- */
 
+/* Endurance : fine barre sous la vie */
+#hud .stamina {
+  position: relative;
+  height: 5px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: rgba(20, 20, 30, 0.7);
+  overflow: hidden;
+}
+
+#hud .stamina .mfill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: #58d68d;
+}
+
+#hud .bar.right .stamina .mfill {
+  left: auto;
+  right: 0;
+}
+
+#hud .stamina.exhausted .mfill {
+  background: #ff5a4a;
+}
+
 #hud .meters {
   display: flex;
   gap: 6px;

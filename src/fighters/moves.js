@@ -58,17 +58,17 @@ export const MOVES = {
     anim: 'heavyPunch',
     evade: 'side',
     isHeavy: true,
-    startup: 42, // 0,7 s pour le voir venir
+    startup: 27, // on peut l'esquiver dès qu'il l'arme (pas de temps mort)
     active: 4,
     recovery: 24,
-    track: 34, // pendant ces frames, il suit encore l'adversaire des yeux...
+    track: 19, // pendant ces frames, il suit encore l'adversaire des yeux...
     stalk: 2.4, // ... et avance vers lui (m/s)
     toughFrom: 6, // ensuite, les coups rapides ne l'arrêtent plus : il faut esquiver !
     damage: 20, // dangereux, mais on le voit venir
     reach: 1.05,
     height: 1.3,
     radius: 0.5,
-    dash: { from: 37, to: 44, speed: 8 },
+    dash: { from: 22, to: 29, speed: 8 },
     knockback: 8,
     hitstun: 34,
     hitstop: 9,
@@ -79,17 +79,17 @@ export const MOVES = {
     anim: 'heavyKick',
     evade: 'duck',
     isHeavy: true,
-    startup: 44,
+    startup: 25,
     active: 6,
     recovery: 25,
-    track: 35,
+    track: 17,
     stalk: 2.4,
     toughFrom: 6,
     damage: 18,
     reach: 0.85,
     height: 1.4,
     radius: 0.85, // balaie large
-    dash: { from: 38, to: 45, speed: 6 },
+    dash: { from: 19, to: 26, speed: 6 },
     knockdown: true,
     knockback: 8,
     hitstun: 30,
@@ -115,7 +115,7 @@ export const TOUGH = { damage: 0.4 };
 export const DODGE = {
   protect: 28, // frames pendant lesquelles on évite les coups (forts, spéciaux, supers, ondes)
   protectQuick: 12, // ... et les coups rapides (beaucoup plus court : il faut les deviner)
-  slowRatio: 0.45, // coup plus lent à s'armer = plus de marge (18 frames de plus -> 8 de marge)
+  slowRatio: 1, // tout le temps en plus pour voir venir un coup est aussi du temps pour l'esquiver
   perfect: 12, // coup évité moins de 12 frames (0,2 s) après l'appui = esquive parfaite
   total: 44, // durée totale : après la protection, on est à découvert
   steer: 6, // on peut encore donner la direction juste après l'appui (frames)
@@ -165,6 +165,42 @@ export const GUARD = {
   frontAngle: 110, // la garde protège sur 110° de chaque côté (pas dans le dos)
 };
 
+// Endurance : une seule jauge pour les coups, les esquives ratées et la garde.
+// À zéro, on est « à bout de souffle » : plus lent, coups plus faibles, pas de coup fort.
+// Règle d'or : esquiver au bon moment marche TOUJOURS, même à bout de souffle.
+export const STAMINA = {
+  max: 100,
+  // Ce que ça coûte
+  quick: 8, // poing ou pied rapide (un contre est gratuit)...
+  flurryFree: 3, // ... les 3 premiers d'affilée sont à ce prix (un combo)...
+  flurryStep: 4, // ... puis chaque coup sans pause coûte 4 de plus que le précédent
+  flurryReset: 40, // frames de pause pour repartir au prix normal
+  heavy: 22, // coup fort
+  feint: 6, // annuler un coup fort (en plus de son prix)
+  dodge: 12, // esquive (remboursée si elle réussit)
+  blockQuick: 8, // bloquer un coup rapide
+  blockHeavy: 30, // bloquer un coup fort
+  blockOther: 20, // bloquer un spécial, un super ou une onde
+  // Ce que ça rapporte
+  perfectGain: 15, // esquive parfaite
+  parryGain: 10, // parade parfaite
+  regen: 24, // par seconde, quand on souffle (jamais en garde : il faut baisser les mains)
+  delay: 30, // frames sans dépense avant que ça remonte
+  // À bout de souffle
+  recover: 35, // fini quand on est remonté à 35
+  speed: 0.7, // vitesse de déplacement
+  damage: 0.5, // dégâts des poings et des pieds
+  showFrom: 60, // en dessous, la fatigue commence à se voir sur le corps
+};
+
+// Feinte : appuyer sur Garde pendant qu'on arme un coup fort l'annule.
+// Désactivées : avec des coups forts plus courts, elles ne servaient presque plus.
+export const FEINT = {
+  enabled: false, // mettre true pour les remettre (joueur, ordi et entraînement)
+  first: 3, // pas tout de suite...
+  last: 8, // ... ni dans les 8 dernières frames avant l'impact (le coup part pour de bon)
+};
+
 // Jauges
 export const METERS = {
   specialSeconds: 6, // temps pour recharger le coup spécial
@@ -174,6 +210,13 @@ export const METERS = {
   superGainBlock: 2, // coup bloqué (pour les deux combattants)
 };
 
+// Ce que coûte de bloquer ce coup (une rafale partage ce prix entre ses coups).
+export function blockCost(move) {
+  if (move.isNormal) return STAMINA.blockQuick;
+  if (move.isHeavy) return STAMINA.blockHeavy;
+  return STAMINA.blockOther / (move.hits ?? 1);
+}
+
 // Combien de frames une esquive protège contre ce coup.
 export function dodgeProtection(move, tired = false) {
   if (tired) return DODGE.tiredProtect;
@@ -181,8 +224,8 @@ export function dodgeProtection(move, tired = false) {
   return DODGE.protect + Math.round((move.slow ?? 0) * DODGE.slowRatio);
 }
 
-// Frame d'un coup fort à partir de laquelle appuyer sur Esquive l'évite. C'est aussi
-// là que le perso s'élance (voir fightPoses.js) : on voit le bon moment sur son corps.
+// Frame d'un coup fort à partir de laquelle appuyer sur Esquive l'évite. C'est presque
+// au début : dès qu'on le voit armer son coup, on peut esquiver.
 export function dodgeOpensAt(move) {
   return move.startup + move.active - 1 - dodgeProtection(move);
 }

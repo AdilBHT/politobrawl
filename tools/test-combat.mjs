@@ -12,7 +12,10 @@ const C = await server.ssrLoadModule('/src/game/combat.js');
 const M = await server.ssrLoadModule('/src/fighters/moves.js');
 const { getCharacter, CHARACTERS } = await server.ssrLoadModule('/src/fighters/characters.js');
 const S = await server.ssrLoadModule('/src/net/sync.js');
-const { DIFFICULTIES } = await server.ssrLoadModule('/src/ai/bot.js');
+const P = await server.ssrLoadModule('/src/render/fightPoses.js');
+const V = await server.ssrLoadModule('/src/render/fighterView.js');
+const THREE = await server.ssrLoadModule('three');
+const { DIFFICULTIES, createBot } = await server.ssrLoadModule('/src/ai/bot.js');
 const { createTrainer, dodgeArrow, TRAINING_LEVELS } = await server.ssrLoadModule('/src/ui/coach.js');
 
 // Frames en plus pour armer un coup fort : Président, Député, Stagiaire
@@ -179,14 +182,39 @@ test('direction déjà tenue en bougeant : elle compte, sans la relâcher', () =
     if (w.a.attack?.move.isHeavy) w.a.attack.arm = -1;
     const frame = w.a.attack?.move.isHeavy ? w.a.stateFrame : 0;
     // b se déplace un court instant, puis esquive sans lâcher la direction
-    w.step(i < 16 ? press('punch', i) : NONE, { moveX: 0, moveZ: frame >= 26 ? 1 : 0, dodgePressed: frame === 34 });
+    w.step(i < 16 ? press('punch', i) : NONE, { moveX: 0, moveZ: frame >= 8 ? 1 : 0, dodgePressed: frame === 16 });
   }
   assert.deepEqual([w.events[0].type, w.events[0].counter], ['dodge', true]);
 });
-test('beaucoup trop tôt = touché, et puni (+25 %)', () => {
-  const { hit, b } = heavyVsDodge('punch', 0, 1, 33, -1);
-  assert.equal(hit.type, 'hit');
-  assert.equal(100 - b.health, Math.round(M.MOVES.heavyPunch.damage * M.DODGE.punish));
+test('esquiver avant même qu’il commence = touché, et puni (+25 %)', () => {
+  const w = arena();
+  for (let i = 0; i < 90 && !w.events.length; i++) w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, dodgePressed: i === 0 });
+  assert.equal(w.events[0].type, 'hit');
+  assert.equal(100 - w.b.health, Math.round(M.MOVES.heavyPunch.damage * M.DODGE.punish));
+});
+test('réagir au PREMIER mouvement n’est jamais trop tôt (dès 0,2 s, personne ne réagit plus vite)', () => {
+  // Le compte commence quand l'attaquant appuie sur son bouton, avant même de bouger.
+  const earliest = {};
+  for (const key of ['punch', 'kick']) {
+    for (const delay of DELAYS) {
+      let first = null;
+      let last = null;
+      for (let at = 0; at < 70; at++) {
+        const w = arena();
+        w.a.heavyDelay = delay;
+        for (let i = 0; i < 120 && !w.events.length; i++) w.step(i < 16 ? press(key, i) : NONE, { ...NONE, dodgePressed: i === at });
+        if (w.events[0]?.type === 'dodge') {
+          first ??= at;
+          // une fois que ça marche, ça marche sans interruption jusqu'à l'impact
+          if (last !== null) assert.equal(at, last + 1, `${key} ${delay} : trou à ${at}`);
+          last = at;
+        }
+      }
+      earliest[`${key}+${delay}`] = `${first} à ${last}`;
+      assert.ok(first <= 12, `${key}, délai ${delay} : il faut attendre ${first} frames`);
+    }
+  }
+  console.log('         esquive réussie si on appuie entre les frames :', JSON.stringify(earliest));
 });
 test('l’esquive marche aussi quand on est en garde', () => {
   const w = arena({ gap: 3 });
@@ -235,20 +263,21 @@ test('pied rapide : on peut sauter par-dessus', () => {
 });
 
 console.log('Le bon moment pour esquiver');
-test('le perso s’élance exactement quand l’esquive devient possible', () => {
-  for (const key of ['punch', 'kick']) {
+test('pas de temps mort : on peut esquiver dès qu’il arme son coup, à tous les niveaux', () => {
+  for (const name of ['heavyPunch', 'heavyKick']) {
     for (const delay of DELAYS) {
-      const w = arena();
-      w.a.heavyDelay = delay;
-      let first = null;
-      for (let i = 0; i < 110 && first === null; i++) {
-        if (C.dodgeCue(w.b, w.a)?.open) first = w.a.stateFrame;
-        else w.step(i < 16 ? press(key, i) : NONE);
-      }
-      assert.equal(first, M.dodgeOpensAt(w.a.attack.move), `${key}, délai ${delay}`);
-      // il reste assez de temps pour le voir se pencher en arrière avant (0,25 s au moins)
-      assert.ok(first >= 15, `${key}, délai ${delay} : ${first}`);
+      const move = { ...M.MOVES[name], startup: M.MOVES[name].startup + delay, slow: delay };
+      assert.ok(M.dodgeOpensAt(move) <= 2, `${name}, délai ${delay} : ${M.dodgeOpensAt(move)}`);
     }
+  }
+  for (const key of ['punch', 'kick']) {
+    const w = arena();
+    let first = null;
+    for (let i = 0; i < 60 && first === null; i++) {
+      if (C.dodgeCue(w.b, w.a)?.open) first = w.a.stateFrame;
+      else w.step(i < 16 ? press(key, i) : NONE);
+    }
+    assert.equal(first, M.dodgeOpensAt(w.a.attack.move), key);
   }
 });
 test('au bon moment, appuyer marche TOUJOURS (poing / pied, normal / ralenti, toutes distances et directions)', () => {
@@ -259,7 +288,7 @@ test('au bon moment, appuyer marche TOUJOURS (poing / pied, normal / ralenti, to
       for (const gap of [1.0, 1.5, 2.0, 2.5, 3.0]) {
         for (const [mx, mz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
           let greens = 0;
-          for (let at = 8; at < 75; at++) {
+          for (let at = 1; at < 60; at++) {
             const w = arena({ gap });
             w.a.heavyDelay = delay;
             let green = false;
@@ -290,14 +319,12 @@ test('au bon moment, appuyer marche TOUJOURS (poing / pied, normal / ralenti, to
   assert.ok(Math.min(...Object.values(spans)) >= 22, 'le bon moment doit durer environ 0,4 s');
 });
 test('le signal dit aussi si l’esquive lancée est à temps ou trop tôt', () => {
-  for (const [lead, want, type] of [[10, 'good', 'dodge'], [33, 'bad', 'hit']]) {
+  // appui pendant que le coup arrive = à temps ; appui avant même qu'il commence = trop tôt
+  for (const [at, want, type] of [[20, 'good', 'dodge'], [2, 'bad', 'hit']]) {
     const w = arena();
     let result = null;
-    let pressed = false;
     for (let i = 0; i < 110 && !w.events.length; i++) {
-      const go = !pressed && w.a.attack?.move.isHeavy && w.a.attack.move.startup - w.a.stateFrame <= lead;
-      if (go) pressed = true;
-      w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, dodgePressed: !!go });
+      w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, dodgePressed: i === at });
       if (w.b.dodge) result ??= C.dodgeCue(w.b, w.a)?.result;
     }
     assert.equal(result, want);
@@ -315,12 +342,12 @@ test('pas de signal : trop loin, coup rapide, adversaire tranquille', () => {
   assert.equal(C.dodgeCue(quick.b, quick.a), null);
   assert.equal(C.dodgeCue(quick.a, quick.b), null);
 });
-test('0,7 s pour voir venir un coup fort, 1 s s’il est ralenti', () => {
-  assert.ok(M.MOVES.heavyPunch.startup >= 42 && M.MOVES.heavyKick.startup >= 42);
-  const w = arena();
-  w.a.heavyDelay = 18;
-  for (let i = 0; i < 30; i++) w.step(i < 16 ? press('punch', i) : NONE);
-  assert.equal(w.a.attack.move.startup, 60);
+test('charge courte : entre 0,4 et 0,7 s selon le niveau, et plus longue si c’est facile', () => {
+  for (const name of ['heavyPunch', 'heavyKick']) {
+    const times = DELAYS.map((delay) => (M.MOVES[name].startup + delay) / 60);
+    assert.ok(times[0] >= 0.4 && times.at(-1) <= 0.7, `${name} : ${times.map((x) => x.toFixed(2))}`);
+    assert.ok(times[0] < times[1] && times[1] < times[2]);
+  }
 });
 
 console.log('Coup fort armé');
@@ -332,7 +359,7 @@ test('au tout début, un coup rapide l’interrompt encore', () => {
 });
 test('une fois armé, il encaisse (moins de dégâts) et touche quand même', () => {
   const w = arena({ gap: 1.2 });
-  for (let i = 0; i < 90; i++) w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, punchPressed: i === 30 });
+  for (let i = 0; i < 90; i++) w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, punchPressed: i === 20 });
   const mine = w.events.filter((e) => e.by === 1);
   assert.equal(mine[0].type, 'armor');
   assert.equal(100 - w.a.health, Math.round(M.MOVES.punch.damage * M.TOUGH.damage));
@@ -389,7 +416,7 @@ test('un coup fort ne se pare pas, et fait quelques dégâts à travers la garde
   const w = arena();
   let g = false;
   for (let i = 0; i < 100 && !w.events.length; i++) {
-    if (w.a.attack?.name === 'heavyPunch' && w.a.stateFrame >= 39) g = true;
+    if (w.a.attack?.name === 'heavyPunch' && w.a.stateFrame >= M.MOVES.heavyPunch.startup - 3) g = true;
     w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, guardHeld: g });
   }
   assert.equal(w.events[0].type, 'block');
@@ -425,9 +452,10 @@ test('faire un petit pas de côté au dernier moment ne suffit pas contre un poi
   const w = arena();
   let late = false;
   for (let i = 0; i < 100 && !w.events.length; i++) {
-    if (w.a.attack?.name === 'heavyPunch' && w.a.stateFrame >= 36) late = true;
+    if (w.a.attack?.name === 'heavyPunch' && w.a.stateFrame >= M.MOVES.heavyPunch.startup - 6) late = true;
     w.step(i < 16 ? press('punch', i) : NONE, late ? { moveX: 0, moveZ: 1 } : NONE);
   }
+  assert.equal(late, true); // (le pas de côté a bien eu lieu)
   assert.equal(w.events[0]?.type, 'hit');
 });
 
@@ -474,6 +502,360 @@ test('une onde esquivée traverse sans toucher, et ne donne pas de contre', () =
   assert.deepEqual(w.events.map((e) => e.type), ['dodge']);
   assert.equal(w.events[0].counter, false);
   assert.equal(w.b.health, 100);
+});
+
+console.log('Endurance');
+const ST = M.STAMINA;
+test('chaque action coûte le bon prix', () => {
+  const quick = arena({ gap: 4 });
+  quick.step({ ...NONE, punchPressed: true });
+  assert.equal(quick.a.stamina, 100 - ST.quick);
+  const heavy = arena({ gap: 4 });
+  for (let i = 0; i < 14; i++) heavy.step(press('punch', i));
+  assert.equal(heavy.a.attack.name, 'heavyPunch');
+  assert.equal(heavy.a.stamina, 100 - ST.heavy); // (et pas le prix du coup rapide en plus)
+  const dodge = arena({ gap: 4 });
+  dodge.step({ ...NONE, dodgePressed: true });
+  assert.equal(dodge.a.stamina, 100 - ST.dodge);
+});
+test('une esquive réussie ne coûte rien, une parfaite redonne du souffle', () => {
+  const plain = heavyVsDodge('punch', 0, 0);
+  assert.equal(plain.hit.type, 'dodge');
+  assert.equal(plain.b.stamina, 100);
+  // même chose en partant de peu d'endurance
+  for (const [z, gain] of [[0, 0], [1, ST.perfectGain]]) {
+    const w = arena();
+    let pressed = false;
+    w.b.staminaDelay = 9999;
+    w.b.stamina = 40;
+    for (let i = 0; i < 90 && !w.events.length; i++) {
+      w.b.staminaDelay = 9999; // (pas de remontée pendant le test)
+      if (w.a.attack?.move.isHeavy) w.a.attack.arm = -1;
+      const go = !pressed && w.a.attack?.move.isHeavy && w.a.attack.move.startup - w.a.stateFrame <= 5;
+      if (go) pressed = true;
+      w.step(i < 16 ? press('punch', i) : NONE, { moveX: 0, moveZ: pressed ? z : 0, dodgePressed: !!go });
+    }
+    assert.equal(w.events[0].type, 'dodge');
+    assert.equal(Math.round(w.b.stamina), 40 + gain);
+  }
+});
+test('une esquive réussie avec ses derniers points ne laisse pas à bout de souffle', () => {
+  const w = arena();
+  let pressed = false;
+  for (let i = 0; i < 90 && !w.events.length; i++) {
+    if (!pressed) Object.assign(w.b, { stamina: 5, staminaDelay: 9 });
+    const go = !pressed && w.a.attack?.move.isHeavy && w.a.attack.move.startup - w.a.stateFrame <= 15;
+    if (go) pressed = true;
+    w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, dodgePressed: !!go });
+    if (go) assert.equal(w.b.exhausted, true);
+  }
+  assert.equal(w.events[0].type, 'dodge');
+  assert.deepEqual([w.b.exhausted, w.b.stamina], [false, 5]);
+});
+test('même à bout de souffle, esquiver au bon moment marche et donne un contre', () => {
+  for (const key of ['punch', 'kick']) {
+    for (const lead of [4, 12, 22]) {
+      const w = arena();
+      let pressed = false;
+      for (let i = 0; i < 90 && !w.events.length; i++) {
+        Object.assign(w.b, { stamina: 0, exhausted: true, staminaDelay: 9 });
+        if (w.a.attack?.move.isHeavy && key === 'punch') w.a.attack.arm = -1;
+        const go = !pressed && w.a.attack?.move.isHeavy && w.a.attack.move.startup - w.a.stateFrame <= lead;
+        if (go) {
+          pressed = true;
+          assert.equal(C.dodgeCue(w.b, w.a).open, true);
+        }
+        const dir = key === 'punch' ? { moveX: 0, moveZ: 1 } : { moveX: -1, moveZ: 0 };
+        w.step(i < 16 ? press(key, i) : NONE, { ...(pressed ? dir : NONE), dodgePressed: !!go });
+      }
+      assert.deepEqual([w.events[0].type, w.events[0].counter], ['dodge', true], `${key} ${lead}`);
+    }
+  }
+});
+test('à bout de souffle : plus lent, coups plus faibles, pas de coup fort', () => {
+  const w = arena({ gap: 5 });
+  let frames = 0;
+  while (!w.a.exhausted && frames < 1200) w.step({ ...NONE, punchPressed: frames++ % 6 === 0 });
+  assert.ok(w.a.exhausted, 'jamais épuisé');
+  // pas de coup fort
+  for (let i = 0; i < 30; i++) w.step(NONE);
+  w.a.exhausted = true;
+  for (let i = 0; i < 20; i++) {
+    w.step(press('punch', i));
+    assert.notEqual(w.a.attack?.name, 'heavyPunch');
+    w.a.exhausted = true;
+  }
+  // dégâts réduits
+  const hit = arena({ gap: 1.2 });
+  Object.assign(hit.a, { stamina: 0, exhausted: true, staminaDelay: 60 });
+  hit.step({ ...NONE, punchPressed: true });
+  for (let i = 0; i < 15; i++) hit.step();
+  assert.equal(100 - hit.b.health, Math.round(M.MOVES.punch.damage * ST.damage));
+  // vitesse réduite (loin de l'adversaire)
+  const run = arena({ gap: 8 });
+  for (let i = 0; i < 20; i++) {
+    Object.assign(run.a, { stamina: 0, exhausted: true, staminaDelay: 60 });
+    run.step({ moveX: 0, moveZ: 1 });
+  }
+  assert.ok(Math.abs(run.a.vel.z - 7 * ST.speed) < 0.1);
+});
+// Suit un rythme : `hits` coups rapides d'affilée, puis `pause` frames sans frapper.
+// Renvoie le temps (s) avant d'être à bout de souffle (au plus 30 s).
+function rhythm(hits, pause, touching = true) {
+  const w = arena({ gap: touching ? 1.2 : 5 });
+  let n = 0;
+  let rest = 0;
+  for (let i = 0; i < 1800; i++) {
+    Object.assign(w.b, { health: 100, stamina: 100, exhausted: false });
+    // (l'adversaire reste en place et debout, pour mesurer seulement le rythme)
+    if (touching && w.b.state !== 'free') F.setState(w.b, 'free');
+    if (touching) Object.assign(w.b.pos, { x: w.a.pos.x + 1.2, y: 0, z: w.a.pos.z });
+    if (touching) Object.assign(w.b, { onGround: true, vel: { x: 0, y: 0, z: 0 } });
+    let go = false;
+    if (rest > 0) rest--;
+    else if (i % 4 === 0) go = true;
+    const before = w.a.attack;
+    w.step({ ...NONE, punchPressed: go });
+    if (w.a.attack && w.a.attack !== before && ++n === hits) {
+      n = 0;
+      rest = 19 + pause; // (la fin du dernier coup, puis la pause)
+    }
+    if (w.a.exhausted) return i / 60;
+  }
+  return 30;
+}
+test('un bon rythme (combo de 3, courte pause) peut durer longtemps', () => {
+  for (const touching of [true, false]) {
+    const time = rhythm(3, 45, touching); // 0,75 s de pause
+    assert.ok(time >= 12, `touching ${touching} : épuisé après ${time.toFixed(1)} s`);
+  }
+});
+test('taper dans le vide sans aucune pause épuise vite, mais pas tout de suite (2 à 5 s)', () => {
+  // (dans le vide : en vrai, un combo de 3 coups met l'adversaire au sol et oblige à faire une pause)
+  const time = rhythm(999, 0, false);
+  assert.ok(time >= 2 && time <= 5, `épuisé après ${time.toFixed(1)} s`);
+});
+test('les 3 coups d’un combo sont au prix normal, puis le prix monte, puis une pause le remet', () => {
+  const w = arena({ gap: 5 });
+  const costs = [];
+  let last = null;
+  for (let i = 0; i < 200 && costs.length < 6; i++) {
+    w.step({ ...NONE, punchPressed: i % 4 === 0 });
+    if (w.a.attack && w.a.attack !== last) costs.push((last = w.a.attack).cost);
+  }
+  const q = ST.quick;
+  assert.deepEqual(costs, [q, q, q, q + ST.flurryStep, q + 2 * ST.flurryStep, q + 3 * ST.flurryStep]);
+  for (let i = 0; i < 80; i++) w.step();
+  w.step({ ...NONE, punchPressed: true });
+  assert.equal(w.a.attack.cost, q);
+});
+test('souffler redonne de l’endurance : fini d’être épuisé en environ 2 s', () => {
+  const w = arena({ gap: 5 });
+  F.spendStamina(w.a, 999);
+  assert.ok(w.a.exhausted);
+  let frames = 0;
+  while (w.a.exhausted && frames < 600) {
+    w.step();
+    frames++;
+  }
+  assert.ok(frames > 60 && frames < 150, `${(frames / 60).toFixed(1)} s`);
+});
+test('en garde, l’endurance ne remonte pas ; mains baissées, oui', () => {
+  const gain = (guardHeld) => {
+    const w = arena({ gap: 5 });
+    w.a.stamina = 20;
+    for (let i = 0; i < 60; i++) w.step({ ...NONE, guardHeld });
+    return w.a.stamina - 20;
+  };
+  assert.ok(gain(true) < 1, String(gain(true)));
+  assert.ok(gain(false) > 15, String(gain(false)));
+});
+
+console.log('Usure de la garde');
+test('bloquer coûte de l’endurance, et bien plus contre un coup fort', () => {
+  const quick = arena();
+  for (let i = 0; i < 30 && !quick.events.length; i++) quick.step({ ...NONE, punchPressed: i === 12 }, { ...NONE, guardHeld: true });
+  assert.equal(quick.events[0].type, 'block');
+  assert.equal(quick.b.stamina, 100 - ST.blockQuick);
+  const heavy = arena();
+  for (let i = 0; i < 100 && !heavy.events.length; i++) heavy.step(i < 16 ? press('punch', i) : NONE, { ...NONE, guardHeld: true });
+  assert.equal(heavy.events[0].type, 'block');
+  assert.equal(heavy.b.stamina, 100 - ST.blockHeavy);
+});
+test('sans endurance, la garde cède (et jamais tant qu’il en reste assez)', () => {
+  for (const [stamina, want] of [[ST.blockHeavy - 1, 'guardbreak'], [ST.blockHeavy + 20, 'block']]) {
+    const w = arena();
+    for (let i = 0; i < 100 && !w.events.length; i++) {
+      Object.assign(w.b, { stamina, staminaDelay: 60 });
+      w.step(i < 16 ? press('punch', i) : NONE, { ...NONE, guardHeld: true });
+    }
+    assert.equal(w.events[0].type, want, `endurance ${stamina}`);
+    assert.equal(w.b.exhausted, want === 'guardbreak');
+  }
+});
+test('rester en garde ne suffit plus : 4 coups forts la cassent, même très espacés', () => {
+  for (const every of [120, 300]) {
+  const w = arena();
+  let broken = 0;
+  for (let i = 0; i < 2400 && !broken; i++) {
+    w.b.health = 100;
+    Object.assign(w.a, { stamina: 100, exhausted: false });
+    const n = i % every;
+    w.step(n < 16 ? press('punch', n) : { moveX: w.b.pos.x - w.a.pos.x > 1.6 ? 1 : 0, moveZ: 0 }, { ...NONE, guardHeld: true });
+    if (w.events.some((e) => e.type === 'guardbreak')) broken = w.events.length;
+  }
+  assert.equal(broken, 4, `un coup toutes les ${every / 60} s : cassée au ${broken}e coup`);
+  }
+});
+
+console.log('Feintes (désactivées dans le jeu)');
+test('par défaut : appuyer sur Garde pendant un coup fort ne l’annule pas', () => {
+  assert.equal(M.FEINT.enabled, false);
+  for (const key of ['punch', 'kick']) {
+    const w = arena();
+    for (let i = 0; i < 90 && !w.events.length; i++) {
+      w.step(i < 16 ? press(key, i) : { ...NONE, guardHeld: true });
+    }
+    assert.equal(w.a.feints, 0);
+    assert.equal(w.events[0]?.type, 'hit');
+  }
+});
+// a arme un coup fort et le feinte à la frame `at` ; b appuie sur Esquive à la frame `dodgeAt`
+function feint(key, at, dodgeAt = null, delay = 0) {
+  M.FEINT.enabled = true;
+  const w = arena();
+  w.a.heavyDelay = delay;
+  let guard = 0;
+  let pressed = false;
+  for (let i = 0; i < 120; i++) {
+    const frame = w.a.attack?.move.isHeavy ? w.a.stateFrame : -1;
+    if (frame >= at && !guard) guard = 5;
+    const go = !pressed && dodgeAt !== null && frame >= dodgeAt;
+    if (go) pressed = true;
+    w.step(guard > 1 ? { ...NONE, guardHeld: true } : i < 14 ? press(key, i) : NONE, { ...NONE, dodgePressed: go });
+    if (guard > 1) guard--;
+    if (guard === 1 && w.a.feints) break;
+  }
+  M.FEINT.enabled = false;
+  return w;
+}
+test('(si on les réactive) Garde pendant qu’on arme = coup annulé, rien ne touche', () => {
+  for (const key of ['punch', 'kick']) {
+    for (const delay of DELAYS) {
+      const { startup } = M.MOVES[key === 'punch' ? 'heavyPunch' : 'heavyKick'];
+      for (const at of [8, startup + delay - M.FEINT.last - 1]) {
+        const w = feint(key, at, null, delay);
+        assert.equal(w.a.feints, 1, `${key} ${delay} ${at}`);
+        for (let i = 0; i < 60; i++) w.step();
+        assert.deepEqual(w.events, []);
+        assert.equal(w.b.health, 100);
+      }
+    }
+  }
+});
+test('(si on les réactive) trop tard pour feinter : le coup part quand même', () => {
+  const w = feint('punch', M.MOVES.heavyPunch.startup - M.FEINT.last + 1);
+  assert.equal(w.a.feints, 0);
+  assert.equal(w.events[0]?.type, 'hit');
+});
+test('(si on les réactive) une feinte coûte plus cher que le coup fort seul', () => {
+  const w = feint('punch', 12);
+  assert.ok(w.a.stamina <= 100 - ST.heavy - ST.feint + 1, String(w.a.stamina));
+});
+test('l’ordi ne feinte jamais, à aucun niveau, et ses coups forts partent bien', () => {
+  for (const level of ['easy', 'medium', 'hard']) {
+    let heavies = 0;
+    let finished = 0;
+    for (let round = 0; round < 8; round++) {
+      const w = arena({ gap: 3 });
+      const bot = createBot(level);
+      w.a.heavyDelay = bot.heavyDelay;
+      let last = null;
+      for (let i = 0; i < 60 * 40; i++) {
+        Object.assign(w.b, { health: 100, stamina: 100, exhausted: false });
+        const attack = w.a.attack?.move.isHeavy ? w.a.attack : null;
+        if (attack && attack !== last) {
+          last = attack;
+          heavies++;
+        }
+        if (attack && w.a.stateFrame === attack.move.startup + 1) finished++;
+        w.step(bot.think(w.a, w.b, w.projectiles), NONE);
+      }
+      assert.equal(w.a.feints, 0, level);
+    }
+    assert.ok(heavies > 60, `${level} : ${heavies} coups forts`);
+    assert.ok(finished > heavies * 0.95, `${level} : ${finished} sur ${heavies} vont au bout`);
+  }
+});
+
+console.log('Fluidité des coups forts');
+// Suit le pied (ou le poing) image par image avec le vrai affichage, sans le déplacement du perso.
+function limbSpeeds(key, delay, backing) {
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    const scene = new THREE.Scene();
+    const w = arena({ gap: 2.2 });
+    w.a.heavyDelay = delay;
+    const view = V.createFighterView(scene);
+    view.setCharacter(w.a.char);
+    const speeds = [];
+    const advance = [];
+    let last = null;
+    for (let i = 0; i < 100; i++) {
+      w.step(i < 14 ? press(key, i) : NONE, backing ? { moveX: 0.45, moveZ: 0 } : NONE);
+      clock += 1000 / 60;
+      view.update(w.a, 1);
+      scene.updateMatrixWorld(true);
+      if (!w.a.attack?.move.isHeavy) continue;
+      const g = view.figure;
+      const limb = key === 'kick' ? g.legs[1].foot : g.arms.find((m) => m.side === w.a.attack.arm).hand;
+      const pos = limb.getWorldPosition(new THREE.Vector3());
+      pos.x -= w.a.pos.x;
+      if (last) {
+        speeds.push({ frame: w.a.stateFrame, v: pos.distanceTo(last.pos), windup: w.a.stateFrame <= w.a.attack.move.startup });
+        advance.push(w.a.pos.x - last.x);
+      }
+      last = { pos, x: w.a.pos.x };
+    }
+    return { speeds, advance };
+  } finally {
+    performance.now = realNow;
+  }
+}
+test('coups forts : le membre ne se fige jamais, ne saute pas, et le perso n’avance pas par à-coups', () => {
+  for (const key of ['punch', 'kick']) {
+    for (const delay of DELAYS) {
+      for (const backing of [false, true]) {
+        const name = `${key}, délai ${delay}, adversaire ${backing ? 'qui recule' : 'immobile'}`;
+        const { speeds, advance } = limbSpeeds(key, delay, backing);
+        let run = 0;
+        for (const s of speeds.filter((x) => x.windup && x.frame > 2)) {
+          run = s.v < 0.008 ? run + 1 : 0;
+          assert.ok(run <= 3, `${name} : figé à l'image ${s.frame}`);
+        }
+        const top = Math.max(...speeds.map((s) => s.v));
+        assert.ok(top < 0.4, `${name} : saut de ${top.toFixed(2)} m en une image`);
+        // à-coup = il avançait, s'arrête net, puis repart
+        for (let i = 2; i < advance.length; i++) {
+          const stutter = advance[i - 2] > 0.03 && advance[i - 1] < 0.005 && advance[i] > 0.03;
+          assert.ok(!stutter, `${name} : à-coup à l'image ${i}`);
+        }
+      }
+    }
+  }
+});
+test('les courbes passent par les poses clés, sans jamais les dépasser ni sauter', () => {
+  const keys = [[0, { a: 0 }], [10, { a: 1 }], [16, { a: -2 }], [20, { a: -2 }], [40, { a: 0 }]];
+  for (const [frame, v] of keys) assert.ok(Math.abs(P.followKeys(keys, frame).a - v.a) < 1e-9);
+  let prev = null;
+  for (let x = -2; x <= 45; x += 0.05) {
+    const { a } = P.followKeys(keys, x);
+    assert.ok(a <= 1 + 1e-9 && a >= -2 - 1e-9, `${x} : ${a}`);
+    if (prev !== null) assert.ok(Math.abs(a - prev) < 0.06, `saut à ${x.toFixed(2)}`);
+    prev = a;
+  }
 });
 
 console.log('Niveaux');
@@ -530,7 +912,7 @@ test('le coach dit « trop tôt », « trop tard » ou explique quand appuyer', 
     let pressed = false;
     for (let i = 0; i < 150; i++) {
       const cue = C.dodgeCue(w.b, w.a);
-      const go = !pressed && pressAt(cue, hitAgo);
+      const go = !pressed && pressAt(cue, hitAgo, i);
       if (go) pressed = true;
       tr.step(w.b, w.a, go);
       const move = w.a.attack?.move;
@@ -543,9 +925,9 @@ test('le coach dit « trop tôt », « trop tard » ou explique quand appuyer', 
     }
     return tr.state.note;
   };
-  assert.match(play((cue) => cue && cue.left > 52), /^Trop tôt/);
+  assert.match(play((cue, ago, i) => i === 1), /^Trop tôt/);
   assert.match(play((cue, ago) => ago === 10), /^Trop tard/);
-  assert.match(play(() => false), /quand il s’élance/);
+  assert.match(play(() => false), /dès qu’il arme/);
   assert.match(play((cue) => cue?.open), /^Bien esquivé/);
 });
 test('le temps ralentit seulement pendant que le coup arrive', () => {
@@ -644,6 +1026,7 @@ test('la photo transporte esquive, coup fort, bras et contre', () => {
   S.applyFighter(g, JSON.parse(JSON.stringify(S.serializeFighter(w.a))));
   assert.equal(g.attack.name, 'heavyPunch');
   assert.equal(g.attack.arm, w.a.attack.arm);
+  assert.equal(g.stamina, w.a.stamina);
   const d = heavyVsDodge('punch', 0, 1, 5, -1);
   S.applyFighter(g, JSON.parse(JSON.stringify(S.serializeFighter(d.b))));
   assert.equal(g.state, 'dodge');
@@ -654,6 +1037,16 @@ test('une photo incomplète ne casse pas l’esquive', () => {
   const g = F.createFighter({}, getCharacter('macron'));
   S.applyFighter(g, { p: [0, 0, 0], st: 'dodge', sf: 3, d: ['nimporte', 'quoi'] });
   assert.deepEqual(g.dodge, { kind: 'side', side: 0, success: false });
+});
+
+test('la photo transporte l’endurance et les feintes (et résiste aux données absentes)', () => {
+  const w = arena();
+  Object.assign(w.a, { stamina: 12.5, exhausted: true, feints: 3 });
+  const g = F.createFighter({}, getCharacter('macron'));
+  S.applyFighter(g, JSON.parse(JSON.stringify(S.serializeFighter(w.a))));
+  assert.deepEqual([g.stamina, g.exhausted, g.feints], [12.5, true, 3]);
+  S.applyFighter(g, { p: [0, 0, 0] });
+  assert.deepEqual([g.stamina, g.exhausted, g.feints], [100, false, 0]);
 });
 
 console.log(`\n${passed} tests réussis`);

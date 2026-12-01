@@ -31,11 +31,15 @@ ressenti des combats, **jamais** ses images, son nom, ses textes ou ses personna
 - **Match** en 2 manches gagnantes.
 - Temps écoulé à égalité de vie, ou double K.O. : chacun gagne la manche.
 - **Coups rapides** (appui court sur poing ou pied) : trop rapides pour être esquivés par réflexe, on les bloque. 3 coups enchaînés = **combo** : pour enchaîner, le coup précédent doit avoir touché (ou été bloqué). Le 3ᵉ coup (« coup final ») fait +40 % de dégâts, met au sol et casse la garde. Le pied rapide vise les jambes : on peut sauter par-dessus.
-- **Coups forts** (appui long) : temps pour les voir venir : **1 s** face au Stagiaire (et au début de l'Entraînement), **0,9 s** face au Député, **0,7 s** face au Président, à 2 et en ligne (`heavyDelay` dans `bot.js`). L'attaquant avance en les armant. On peut encore les interrompre au tout début ; ensuite, ils **encaissent les coups rapides** (`toughFrom`), sinon il serait plus simple d'interrompre que d'esquiver. Impossibles à parer, et 25 % des dégâts passent à travers la garde (sans mettre K.O.).
-- **Esquive** = **un seul bouton. Le bon MOMENT évite le coup, la bonne DIRECTION donne le contre** (champ `evade`). Se tromper de direction, ou ne pas en donner, évite quand même le coup. La direction déjà tenue compte, sans la lâcher : sur le côté (poings), vers lui = on se baisse (pied fort, toupie), à l'opposé = on recule (pied rapide, saisie). Marge : 0,4 à 0,5 s selon le niveau contre un coup fort (plus il est lent à s'armer, plus elle est large : `slowRatio`), bien plus courte contre un coup rapide (`protectQuick`). Les attaques au ras du sol ne s'esquivent pas : il faut sauter. Une esquive ratée laisse à découvert (+25 % de dégâts) ; si on la répète trop vite, elle protège moins.
-- **Le bon moment se voit sur le corps** (aucun effet par-dessus : l'utilisateur ne veut **ni cercle, ni poings qui brillent, ni bouclier**). 1) Il **arme** : le bras ou la jambe part loin derrière. 2) Il **s'élance**, bouche ouverte : il se ramasse (poing) ou lève le genou (pied). **Dès qu'il s'élance, appuyer évite le coup** (`dodgeOpensAt` dans `moves.js`, garanti par les tests). Un petit son aide en Entraînement et contre le Stagiaire.
+- **Coups forts** (appui long) : charge **courte** (0,65 s pour le poing face au Stagiaire et au début de l'Entraînement, 0,55 s face au Député, 0,45 s face au Président, à 2 et en ligne ; `heavyDelay` dans `bot.js`), **sans temps mort**. L'attaquant avance en les armant. On peut encore les interrompre au tout début ; ensuite, ils **encaissent les coups rapides** (`toughFrom`), sinon il serait plus simple d'interrompre que d'esquiver. Impossibles à parer, et 25 % des dégâts passent à travers la garde (sans mettre K.O.).
+- **Esquive** = **un seul bouton. Le bon MOMENT évite le coup, la bonne DIRECTION donne le contre** (champ `evade`). Se tromper de direction, ou ne pas en donner, évite quand même le coup. La direction déjà tenue compte, sans la lâcher : sur le côté (poings), vers lui = on se baisse (pied fort, toupie), à l'opposé = on recule (pied rapide, saisie). Marge : 0,4 à 0,6 s selon le niveau contre un coup fort (tout le temps en plus pour le voir venir est aussi du temps pour l'esquiver : `slowRatio`), bien plus courte contre un coup rapide (`protectQuick`). Les attaques au ras du sol ne s'esquivent pas : il faut sauter. Une esquive ratée laisse à découvert (+25 % de dégâts) ; si on la répète trop vite, elle protège moins.
+- **Le bon moment se voit sur le corps** (aucun effet par-dessus : l'utilisateur ne veut **ni cercle, ni poings qui brillent, ni bouclier**) : le bras ou la jambe part loin derrière, revient et frappe, en **un seul mouvement continu**. **Dès qu'il arme son coup, et jusqu'à l'impact, appuyer évite le coup** : réagir au premier mouvement n'est jamais trop tôt (dès 0,15 s, garanti par les tests). Un petit son aide en Entraînement et contre le Stagiaire.
 - **Contre** : 0,75 s pour lancer un poing ou un pied plus rapide et plus fort (annoncé par « À TOI ! »). Contre un poing, il faut passer du côté **extérieur** du bras qui frappe. **Esquive parfaite** (bonne direction, 0,2 s avant l'impact au plus) : ralenti, et contre encore plus fort. Esquiver une onde ne donne pas de contre.
 - **Garde** (maintenir) : les **poings devant le visage, sans bouclier**. Elle bloque les coups rapides (sauf le coup final, qui la casse et étourdit) et on se tourne vers l'adversaire. Garde levée au dernier moment (≤ 8 frames avant l'impact) = **parade parfaite** contre un coup rapide : l'attaquant est étourdi.
+- **Endurance** (une seule jauge, fine barre verte sous la vie ; réglages dans `STAMINA`, `moves.js`) : les coups, les esquives ratées et les coups bloqués la font baisser. Un combo coûte peu, mais frapper sans pause coûte **de plus en plus cher** (`flurry`). Elle remonte quand on souffle, **jamais en garde**. À zéro = **à bout de souffle** (barre rouge) : plus lent, poings et pieds rapides 2 fois moins forts, pas de coup fort. **Règle d'or : esquiver au bon moment marche toujours, même à bout de souffle, et une esquive réussie ne coûte rien.**
+- **Usure de la garde** : bloquer coûte de l'endurance (surtout un coup fort). Quand il n'en reste pas assez, la **garde cède** (4 coups forts bloqués de suite, même espacés).
+- **Feintes : désactivées** (`FEINT.enabled = false` dans `moves.js`). Avec des coups forts plus courts, elles ne servent presque plus, et l'utilisateur hésitait à les garder. Les remettre = mettre `true` (joueur, ordi et entraînement), et remettre les textes d'aide.
+- **La fatigue se voit sur le corps** (aucun effet ajouté) : les mains descendent, le dos se courbe, il respire fort (`poseTired`, `poseGuard`), puis il halète.
 - **Face à face** : près de l'adversaire, on ne lui tourne plus le dos. Tout près, des pas de boxeur (plus lents de côté et en reculant).
 - Au sol : on ne peut pas être frappé, puis on se relève invincible un court instant.
 - **Coup spécial** : propre à chaque perso, se recharge avec le temps.
@@ -73,7 +77,7 @@ Plus tard : objets cassables, objets à ramasser comme armes, zones dangereuses 
 
 ### Commandes
 - **Clavier** : ZQSD ou flèches = bouger · **Espace = esquiver** · E = sauter · J = poing · K = pied · L = spécial · I = super · Shift = garde · Échap = pause.
-  **Garder poing ou pied appuyé = coup fort** (pareil au doigt, à la manette et à 2).
+  **Garder poing ou pied appuyé = coup fort.** (pareil au doigt, à la manette et à 2).
   (ZQSD car clavier AZERTY ; on acceptera aussi WASD.)
 - **Mobile (paysage)** : joystick virtuel à gauche ; boutons Esquive (le plus gros), Poing, Pied, Saut, Spécial, Super, Garde à droite.
 - **Manette** (Gamepad API) : stick ou croix = bouger · A = esquive · LB = saut · X = poing · Y = pied · B = spécial · RB = super · gâchettes = garde · Start = pause. Les menus se pilotent aussi à la manette.
@@ -221,7 +225,7 @@ Chaque étape donne quelque chose de jouable à tester.
       **refusée : l'utilisateur n'avait réussi aucune esquive**. **On ne valide que s'il réussit facilement ses esquives.**
       Les touches lui vont ; le cercle et les lueurs lui déplaisaient, ils ont été retirés.
       Règles dans `fighter.js` et `combat.js` (`dodgeCue` = quand appuyer), poses dans `src/render/fightPoses.js`
-      (`windupPhases` = les deux temps d'un coup fort).
+      (`punchKeys`, `kickKeys` : les coups forts sont des courbes douces entre des poses clés).
       - **Entraînement sans fin** (pas de chrono, la vie remonte, ni objets ni dangers) : `src/ai/sparring.js` s'approche et ne donne que des
         coups forts au début. `src/ui/coach.js` suit le joueur : 6 vitesses, les 3 dernières sont celles du Stagiaire, du Député et du Président (3 réussites = plus vite, un raté enlève un
         point, 2 ratés d'affilée = plus lent), « trop tôt / trop tard », et la flèche à tenir à partir de la vitesse 3.
@@ -239,7 +243,18 @@ Chaque étape donne quelque chose de jouable à tester.
         en réussisse un peu plus d'1 sur 2 (56 %). Simulations : 38-60 % de victoires par perso
         (Député et Président). Taper sans arrêt gagne environ 50 % des matchs contre le Président ; en esquivant aussi
         les coups forts, plus de 90 % (joueur simulé très régulier) : à revoir au lot 4.
-    - Lot 2 : endurance, usure de la garde, feintes.
+    - ✅ **Lot 2, la stratégie** (2ᵉ version, validée le 2026-12-01) : endurance, usure de la garde (règles ci-dessus). Retour sur la
+      1ʳᵉ version : coup de pied fort **saccadé**, charge **trop longue** (il esquivait avant que ça marche), feintes à revoir.
+      Corrigé : mouvements continus, charge courte sans temps mort, feintes désactivées. Ne plus faire de longue pose
+      figée. L'affichage suit aussi les images intermédiaires (`prevFrame`), pour les écrans rapides et le ralenti.
+      Ordi (`bot.js`) : il souffle quand il est fatigué (`rest`), recule face à quelqu'un qui tape sans arrêt pour le
+      laisser s'épuiser (`patience`), et, si on réactive les feintes, feinte surtout **ceux qui esquivent
+      souvent** (`feint`, `dodgeHabit`).
+      Pièges : pendant un coup fort, l'ordi ne doit jamais se mettre en garde par hasard (cela annule son coup :
+      il perdait 3 coups forts sur 4). Feinter quelqu'un qui n'esquive jamais rend l'ordi plus faible.
+      Simulations : 44-59 % de victoires par perso ; taper sans arrêt gagne ~33 % contre le Président et ~41 % contre
+      le Député ; rester en garde ne gagne jamais. Un joueur simulé comme l'utilisateur (0,46 s) esquive ~65 % des coups
+      forts du Député, ~82 % du Stagiaire et ~37 % du Président.
     - Lot 3 : caméra (derrière l'épaule ou style télé : à décider), réactions aux coups ; fissures du papier mâché après 14d.
       K.O. compté : idée à décider.
     - Lot 4 : un style de défense par perso, ordi plus malin, équilibrage, mode en ligne.

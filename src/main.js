@@ -12,7 +12,7 @@ import {
   MAX_HEALTH,
 } from './fighters/fighter.js';
 import { getCharacter } from './fighters/characters.js';
-import { COUNTER, METERS } from './fighters/moves.js';
+import { COUNTER, METERS, STAMINA } from './fighters/moves.js';
 import {
   resolveExchange,
   separateFighters,
@@ -196,7 +196,7 @@ const matchHud = {
 };
 
 // Ce qu'on surveille d'une frame à l'autre pour déclencher sons et poussière.
-const watch = fighters.map(() => ({ onGround: true, attack: null, dodgeFrame: -1 }));
+const watch = fighters.map(() => ({ onGround: true, attack: null, dodgeFrame: -1, exhausted: false, pant: 0, feints: 0 }));
 
 const match = createMatch({
   hud: matchHud,
@@ -275,7 +275,7 @@ const menus = createMenus({
       opponentBrain = null; // le joueur 2 est un humain
       hud.setNames(c1.name, c2.name, ['J1', 'J2']);
     } else if (mode === 'training') {
-      opponentBrain = createSparring({ heaviesOnly: () => coach.heaviesOnly });
+      opponentBrain = createSparring({ heaviesOnly: () => coach.heaviesOnly, feintChance: () => coach.feintChance });
       hud.setNames(c1.name, `${c2.name} · entraînement`);
     } else {
       opponentBrain = createBot(level);
@@ -515,6 +515,20 @@ function watchMovement(f, side) {
     effects.play('land', f.pos.x, f.pos.z);
   }
   w.dodgeFrame = dodgeFrame;
+
+  // À bout de souffle : il halète (un souffle toutes les 0,75 s)
+  if (f.exhausted && !w.exhausted && f.state !== 'ko') hud.callout(side, 'À BOUT DE SOUFFLE');
+  w.exhausted = f.exhausted;
+  w.pant = f.exhausted && f.state !== 'ko' ? w.pant + 1 : 0;
+  if (w.pant % 45 === 20) sound.play('pant');
+
+  // Feinte : le message n'apparaît que si l'adversaire s'est fait avoir
+  if (f.feints > w.feints) {
+    sound.play('feint');
+    if (fighters[1 - side].state === 'dodge') hud.callout(side, 'FEINTE !');
+    coach.onFeint(side);
+  }
+  w.feints = f.feints;
 
   if (f.state === 'attack') {
     const move = f.attack.move;
@@ -980,7 +994,10 @@ function render(alpha) {
   effects.update(dt, view.camera);
   propsView.update(props.state, now / 1000);
   hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
-  fighters.forEach((f, side) => hud.setMeters(side, f.special, f.superMeter / METERS.superMax));
+  fighters.forEach((f, side) => {
+    hud.setMeters(side, f.special, f.superMeter / METERS.superMax);
+    hud.setStamina(side, f.stamina / STAMINA.max, f.exhausted);
+  });
   const me = fighters[game.localSide];
   controls.setReady({ special: me.special >= 1, superReady: me.superMeter >= METERS.superMax });
   view.render();

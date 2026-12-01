@@ -9,10 +9,10 @@ import { buildFigure, poseFigure } from './figure.js';
 import { createPoseSmoother } from './fightPoses.js';
 
 // Avancement d'un coup, de 0 (au repos) à 1 (bras / jambe tendu).
-function attackExtension(f) {
+// t : image du coup, avec les images intermédiaires (écrans rapides, ralenti).
+function attackExtension(f, t) {
   if (f.state !== 'attack') return 0;
   const { move } = f.attack;
-  const t = f.stateFrame;
   // Coup rapide : le bras ne part qu'une fois sûr que ce n'est pas un appui long
   const wait = move.heavy ? HOLD.waitFrame : 0;
   if (t <= move.startup) return Math.max(0, t - wait) / (move.startup - wait);
@@ -114,6 +114,10 @@ export function createFighterView(scene) {
   let flashMats = [];
 
   return {
+    // La figurine affichée (pour les tests de fluidité)
+    get figure() {
+      return fig;
+    },
     // Change de personnage (reconstruit la figurine). suitShift fonce/éclaircit le costume.
     setCharacter(char, { suitShift = 0 } = {}) {
       if (fig) {
@@ -164,15 +168,18 @@ export function createFighterView(scene) {
       const attacking = f.state === 'attack';
       const move = attacking ? f.attack.move : null;
       const anim = move ? move.anim : null;
-      const ext = attackExtension(f);
+      // Image de l'animation, entre le pas précédent et l'actuel : fluide même à 144 images/s
+      // ou au ralenti (et immobile pendant une micro-pause, où les deux sont égales).
+      const prev = f.prevFrame ?? f.stateFrame;
+      const frame = prev <= f.stateFrame ? prev + (f.stateFrame - prev) * alpha : f.stateFrame;
+      const ext = attackExtension(f, frame);
       const inActive = attacking && f.stateFrame > move.startup && f.stateFrame <= move.startup + move.active;
-      const activeProgress = attacking ? Math.max(0, Math.min(1, (f.stateFrame - move.startup) / move.active)) : 0;
+      const activeProgress = attacking ? Math.max(0, Math.min(1, (frame - move.startup) / move.active)) : 0;
 
       // Inclinaison du corps selon le coup, et vers l'arrière quand on vient d'encaisser.
       let lean = 0;
       if (anim === 'punch' || anim === 'strike') lean = ext * 0.12;
       if (anim === 'kick') lean = -ext * 0.25;
-      if (anim === 'heavyPunch') lean = f.stateFrame <= move.startup ? 0 : 0.2 * ext; // (préparation : voir fightPoses.js)
       if (anim === 'charge' || anim === 'rush') lean = ext * 0.4;
       if (anim === 'shout') lean = f.stateFrame <= move.startup ? -0.2 * ext : 0.25 * ext;
       if (anim === 'hammer') lean = f.stateFrame <= move.startup ? -0.15 * ext : 0.4 * ext;
@@ -205,7 +212,7 @@ export function createFighterView(scene) {
       runPhase += speed * dt * 1.7 * (along < -0.3 ? -1 : 1); // en arrière, les pas s'inversent
       if (fig) {
         poseFigure(fig, f, {
-          anim, ext, inActive, attacking, move, activeProgress, t: now / 1000, runPhase, celebrate,
+          anim, ext, inActive, attacking, move, activeProgress, frame, t: now / 1000, runPhase, celebrate,
           along: Math.abs(along), across,
         });
         smoothPose(dt, attacking || f.state === 'dodge' ? 55 : 28);

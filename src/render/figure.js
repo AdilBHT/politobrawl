@@ -16,7 +16,7 @@ import { buildSculptedHair } from './hair.js';
 import { buildGlasses } from './glasses.js';
 import { buildCarnivalBody } from './body.js';
 import { createMotion, poseBody, poseVictory } from './motion.js';
-import { findGuardSpots, poseDodge, poseGuard, poseHeavyKick, poseHeavyPunch, sideSteps } from './fightPoses.js';
+import { findGuardSpots, poseDodge, poseGuard, poseHeavyKick, poseHeavyPunch, poseTired, sideSteps } from './fightPoses.js';
 
 const HIP_Y = 0.74; // hauteur du bassin
 const CARNIVAL_HEAD_SCALE = 1.3; // les grosses têtes de carnaval sont… grosses
@@ -498,6 +498,9 @@ export function poseFigure(fig, f, ctx) {
     }
   }
 
+  // --- Fatigue : mains basses, dos courbé, souffle court (voir fightPoses.js) ---
+  if (f.state === 'free' && f.onGround && !ctx.celebrate && poseTired(fig, f, t)) mood = 'tired';
+
   // --- En l'air ---
   if (!f.onGround && (f.state === 'free' || f.state === 'attack')) {
     for (const l of legs) {
@@ -514,7 +517,7 @@ export function poseFigure(fig, f, ctx) {
     poseGuard(fig, f);
     mood = 'focus';
   } else if (f.state === 'dodge' && f.dodge) {
-    mood = poseDodge(fig, f);
+    mood = poseDodge(fig, f, ctx);
   }
 
   // --- Coups ---
@@ -539,10 +542,9 @@ export function poseFigure(fig, f, ctx) {
         break;
       case 'kick':
         RL.hip.rotation.x = -1.5 * e;
-        RL.knee.rotation.x = lerp(0.9, 0.1, e);
+        RL.knee.rotation.x = 0.12 + 0.75 * Math.sin(Math.PI * Math.min(1, e));
         if (fig.motion) RL.hip.scale.setScalar(lerp(1, fig.legSize.kickStretch, e));
-        LL.knee.rotation.x = 0.3;
-        torso.rotation.x = 0.0;
+        LL.knee.rotation.x = lerp(0.12, 0.3, e);
         for (const a of arms) a.shoulder.rotation.z = a.side * 0.6 * e;
         break;
       case 'spin':
@@ -756,6 +758,10 @@ export function setMood(face, mood, t) {
       mouth = 'open';
       pupilScale = 0.7;
       break;
+    case 'tired':
+      browAngle = -0.3;
+      mouth = 'open';
+      break;
     case 'dizzy':
       browAngle = -0.3;
       mouth = 'open';
@@ -790,7 +796,7 @@ export function setMood(face, mood, t) {
   face.setWrinkles?.(mood);
   // Paupières (tête de carnaval) : plus ou moins fermées selon l'humeur, clignement
   if (face.lids) {
-    const upMood = { angry: 0.22, focus: 0.18, shout: -0.05, hurt: -0.2, dizzy: 0.35, smug: 0.3, happy: 0.05 }[mood] ?? 0;
+    const upMood = { tired: 0.3, angry: 0.22, focus: 0.18, shout: -0.05, hurt: -0.2, dizzy: 0.35, smug: 0.3, happy: 0.05 }[mood] ?? 0;
     const lowMood = { angry: 0.3, focus: 0.3, shout: 0.05, hurt: 0, dizzy: 0.2, smug: 0.45, happy: 0.6 }[mood] ?? 0;
     const blink = t % 4.3 < 0.12 ? 1 : 0;
     face.lids.forEach((lid, i) => {

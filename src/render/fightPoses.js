@@ -6,7 +6,7 @@
 // Pencher le buste vers +x = rotation z négative.
 
 import * as THREE from 'three';
-import { DODGE, dodgeOpensAt } from '../fighters/moves.js';
+import { DODGE, STAMINA, moveDuration } from '../fighters/moves.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -119,22 +119,45 @@ function crouch(fig, drop) {
   }
 }
 
+// Fatigue, de 0 (en forme) à 1 (à bout de souffle).
+export function tiredness(f) {
+  if (f.exhausted) return 1;
+  return clamp01((STAMINA.showFrom - (f.stamina ?? STAMINA.max)) / STAMINA.showFrom) * 0.8;
+}
+
+// Debout ou en marchant : les mains descendent, le dos se courbe, il respire fort.
+// Aucun effet ajouté : tout passe par les gestes. Renvoie true s'il est à bout de souffle.
+export function poseTired(fig, f, t) {
+  const k = tiredness(f);
+  if (k <= 0) return false;
+  const breath = Math.sin(t * (3 + 5 * k)); // plus il est fatigué, plus il respire vite...
+  for (const a of fig.arms) {
+    // les poings descendent vers les cuisses
+    a.shoulder.rotation.x = lerp(a.shoulder.rotation.x, -0.15, k * 0.9) + breath * 0.06 * k;
+    a.elbow.rotation.x = lerp(a.elbow.rotation.x, -0.35, k * 0.9);
+  }
+  fig.torso.rotation.x += 0.42 * k + breath * 0.09 * k; // ... et plus fort
+  fig.neck.rotation.x += 0.12 * k - breath * 0.05 * k;
+  return f.exhausted;
+}
+
 export function poseGuard(fig, f) {
   const knock = clamp01((f.guardFlash ?? 0) / 8);
   const parry = knock > 0 && f.parryFlash;
-  crouch(fig, 0.07 + 0.04 * knock);
-  fig.torso.rotation.x = parry ? 0.05 : 0.1 - 0.28 * knock;
+  const low = tiredness(f);
+  crouch(fig, 0.07 + 0.04 * knock + 0.06 * low);
+  fig.torso.rotation.x = parry ? 0.05 : 0.1 + 0.12 * low - 0.28 * knock;
   fig.torso.rotation.y = parry ? 0.35 * knock : 0;
   fig.neck.rotation.set(GUARD_CHIN, 0, 0);
-  raiseHands(fig, { knock, parry });
+  raiseHands(fig, { knock, parry, up: -0.34 * low }); // fatigué, les mains descendent
 }
 
 // --- Esquives --------------------------------------------------------------------
 
 // Renvoie l'expression du visage.
-export function poseDodge(fig, f) {
+export function poseDodge(fig, f, ctx) {
   const { kind, side, success } = f.dodge;
-  const t = f.stateFrame;
+  const t = ctx.frame ?? f.stateFrame;
   // On entre vite dans l'esquive, on en sort plus doucement
   const k = clamp01(t / 4) * clamp01((DODGE.total - t) / 9 + 0.1);
   const { root, torso, neck, hips } = fig;
@@ -169,42 +192,94 @@ export function poseDodge(fig, f) {
 
 // --- Coups forts -------------------------------------------------------------------
 
-// Un coup fort se prépare en deux temps, pour qu'on voie venir le bon moment :
-//   1. il ARME : le bras (ou la jambe) part loin derrière ;
-//   2. il S'ÉLANCE, bouche ouverte : il se ramasse d'un coup (poing) ou lève très haut
-//      le genou (pied). À partir de là, appuyer sur Esquive évite le coup.
-// Renvoie { arm, go } : avancement de chaque temps, de 0 à 1.
-function windupPhases(f, move) {
-  return { arm: clamp01(f.stateFrame / 9), go: clamp01((f.stateFrame - dodgeOpensAt(move) + 1) / 6) };
+// Un coup fort est UN SEUL mouvement continu, jamais figé : on donne quelques poses
+// clés [image, valeurs], et une courbe douce passe par toutes. Le bras (ou la jambe)
+// part loin derrière, revient et frappe. Dès qu'il part en arrière, on peut esquiver.
+
+// Pente de la courbe à la pose i (nulle aux extrémités et quand le mouvement change de sens).
+function slope(keys, i, name) {
+  if (i === 0 || i === keys.length - 1) return 0;
+  const [t0, a] = keys[i - 1];
+  const [t1, b] = keys[i];
+  const [t2, c] = keys[i + 1];
+  const before = (b[name] - a[name]) / (t1 - t0);
+  const after = (c[name] - b[name]) / (t2 - t1);
+  if (before * after <= 0) return 0;
+  return (2 * before * after) / (before + after); // (ne dépasse jamais les poses clés)
 }
 
-// Grosse droite (ou gauche) : le bras part loin derrière, puis frappe tout droit.
+// Valeurs à l'image demandée.
+export function followKeys(keys, frame) {
+  const out = {};
+  let i = 0;
+  while (i < keys.length - 2 && frame > keys[i + 1][0]) i++;
+  const [t0, a] = keys[i];
+  const [t1, b] = keys[i + 1];
+  const d = t1 - t0;
+  const u = clamp01((frame - t0) / d);
+  const u2 = u * u;
+  const u3 = u2 * u;
+  for (const name of Object.keys(a)) {
+    out[name] =
+      (2 * u3 - 3 * u2 + 1) * a[name] + (u3 - 2 * u2 + u) * d * slope(keys, i, name) +
+      (3 * u2 - 2 * u3) * b[name] + (u3 - u2) * d * slope(keys, i + 1, name);
+  }
+  return out;
+}
+
+// Les courbes dépendent des durées du coup : on les garde en mémoire.
+const keysCache = new Map();
+function cachedKeys(move, build) {
+  const id = `${move.anim}|${move.startup}|${move.active}|${move.recovery}`;
+  if (!keysCache.has(id)) keysCache.set(id, build(move.startup, move.startup + move.active, moveDuration(move)));
+  return keysCache.get(id);
+}
+
+// S = impact, E = fin de l'impact, D = fin du coup
+const punchKeys = (S, E, D) => {
+  const rest = { shoulder: -0.9, turn: 0, out: -0.15, elbow: -1.7, fist: 1, reach: 1, down: 0, root: 0, bend: 0, twist: 0, nod: 0.05, look: 0 };
+  return [
+    [0, rest],
+    [S * 0.55, { shoulder: 1.05, turn: 0, out: 0.65, elbow: -1.95, fist: 1.8, reach: 1, down: 0.07, root: -0.13, bend: -0.14, twist: 0.85, nod: 0.08, look: -0.62 }],
+    [S * 0.9, { shoulder: 0.1, turn: 0.1, out: 0.4, elbow: -1.75, fist: 1.8, reach: 1.02, down: 0.18, root: 0.06, bend: 0.18, twist: 0.4, nod: -0.1, look: -0.25 }],
+    [S + 2, { shoulder: -1.72, turn: 0.35, out: 0.02, elbow: -0.06, fist: 1.8, reach: 1.25, down: 0.13, root: 0.12, bend: 0.26, twist: -0.6, nod: -0.1, look: 0.45 }],
+    [E + 3, { shoulder: -1.6, turn: 0.32, out: 0, elbow: -0.25, fist: 1.6, reach: 1.18, down: 0.12, root: 0.1, bend: 0.24, twist: -0.66, nod: -0.08, look: 0.48 }],
+    [D, rest],
+  ];
+};
+
+const kickKeys = (S, E, D) => {
+  const rest = { hip: 0, yaw: 0, knee: 0.12, reach: 0, foot: 0, down: 0, root: 0, bend: 0, twist: 0, tilt: 0, nod: 0.05, look: 0, roll: 0 };
+  return [
+    [0, rest],
+    // la jambe part loin derrière, comme pour tirer dans un ballon
+    [S * 0.5, { hip: 0.95, yaw: 0, knee: 1.1, reach: 0, foot: 0.2, down: 0.06, root: 0.1, bend: 0.12, twist: -0.35, tilt: 0, nod: -0.1, look: 0.3, roll: 0 }],
+    // elle revient : genou levé sur le côté
+    [S * 0.86, { hip: -1.15, yaw: 0.75, knee: 1.75, reach: 0.15, foot: 0.05, down: 0.09, root: -0.04, bend: -0.06, twist: 0.35, tilt: 0.2, nod: 0.1, look: -0.28, roll: -0.12 }],
+    // elle se tend en hauteur et balaie
+    [S + 2.5, { hip: -2.08, yaw: 0.7, knee: 0.3, reach: 1, foot: 0, down: 0.03, root: -0.02, bend: -0.22, twist: 0.3, tilt: 0.38, nod: 0.14, look: -0.22, roll: -0.22 }],
+    [E + 1, { hip: -2.0, yaw: -0.8, knee: 0.12, reach: 0.95, foot: 0, down: 0.02, root: 0, bend: -0.24, twist: -0.32, tilt: 0.36, nod: 0.14, look: 0.25, roll: -0.22 }],
+    [E + (D - E) * 0.45, { hip: -0.95, yaw: -0.42, knee: 1.15, reach: 0.15, foot: 0.05, down: 0.05, root: 0, bend: -0.04, twist: -0.16, tilt: 0.12, nod: 0.08, look: 0.1, roll: -0.08 }],
+    [D, rest],
+  ];
+};
+
+// Grosse droite (ou gauche).
 export function poseHeavyPunch(fig, f, ctx) {
   const side = f.attack.arm || -1;
   const arm = fig.arms.find((a) => a.side === side);
-  const windup = f.stateFrame <= ctx.move.startup;
+  const frame = ctx.frame ?? f.stateFrame;
+  const k = followKeys(cachedKeys(ctx.move, punchKeys), frame);
   raiseHands(fig, { only: -side });
-  if (windup) {
-    const { arm: k, go } = windupPhases(f, ctx.move);
-    const shake = go === 1 ? Math.sin(ctx.t * 55) * 0.03 : 0;
-    crouch(fig, lerp(0.02 * k, 0.24, go));
-    fig.root.rotation.x = lerp(-0.16 * k, 0.16, go);
-    fig.torso.rotation.set(lerp(-0.2 * k, 0.38, go), side * lerp(0.7 * k, 0.95, go) + shake, 0);
-    fig.neck.rotation.set(lerp(0.12 * k, -0.3, go), -side * lerp(0.55 * k, 0.75, go), 0);
-    arm.shoulder.rotation.set(lerp(-0.9, 1.0, k), 0, side * (0.1 + 0.55 * k));
-    arm.elbow.rotation.set(lerp(-1.7, -1.9, k), 0, 0);
-    arm.hand.scale.setScalar(1 + 0.8 * k);
-    return go > 0 ? 'shout' : 'angry';
-  }
-  const e = ctx.ext;
-  crouch(fig, 0.12 * e);
-  fig.torso.rotation.set(0.22 * e, -side * 0.6 * e, 0);
-  fig.neck.rotation.set(-0.1 * e, side * 0.45 * e, 0);
-  arm.shoulder.rotation.set(lerp(-0.9, -1.75, e), side * 0.35 * e, 0);
-  arm.elbow.rotation.set(lerp(-1.7, -0.05, e), 0, 0);
-  arm.shoulder.scale.setScalar(lerp(1, 1.25, e));
-  arm.hand.scale.setScalar(1 + 0.8 * e);
-  return 'shout';
+  crouch(fig, k.down);
+  fig.root.rotation.x = k.root;
+  fig.torso.rotation.set(k.bend, side * k.twist, 0);
+  fig.neck.rotation.set(k.nod, side * k.look, 0);
+  arm.shoulder.rotation.set(k.shoulder, side * k.turn, side * k.out);
+  arm.elbow.rotation.set(k.elbow, 0, 0);
+  arm.shoulder.scale.setScalar(k.reach);
+  arm.hand.scale.setScalar(k.fist);
+  return frame < ctx.move.startup * 0.5 ? 'angry' : 'shout';
 }
 
 const legTurn = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -212,32 +287,18 @@ const legTurn = new THREE.Euler(0, 0, 0, 'YXZ');
 // Grand coup de pied circulaire, en hauteur.
 export function poseHeavyKick(fig, f, ctx) {
   const leg = fig.legs[1]; // jambe gauche du perso (+x)
-  const other = fig.legs[0];
-  const windup = f.stateFrame <= ctx.move.startup;
+  const frame = ctx.frame ?? f.stateFrame;
+  const k = followKeys(cachedKeys(ctx.move, kickKeys), frame);
   raiseHands(fig);
-  if (windup) {
-    // 1. la jambe part loin derrière, comme pour tirer dans un ballon ;
-    // 2. le genou monte très haut devant, et le buste bascule
-    const { arm: k, go } = windupPhases(f, ctx.move);
-    const shake = go === 1 ? Math.sin(ctx.t * 55) * 0.03 : 0;
-    crouch(fig, lerp(0.05 * k, 0.12, go));
-    fig.root.rotation.x = lerp(0.1 * k, -0.14, go);
-    leg.hip.quaternion.setFromEuler(legTurn.set(lerp(0.95 * k, -2.05, go), lerp(0, 0.3, go), 0, 'YXZ'));
-    leg.knee.rotation.x = lerp(1.0 * k, 1.75, go);
-    if (leg.foot) leg.foot.rotation.x = 0.2 * k;
-    fig.torso.rotation.set(lerp(0.1 * k, -0.2, go), lerp(-0.35 * k, 0.45, go) + shake, 0.25 * go);
-    fig.neck.rotation.set(lerp(-0.12 * k, 0.25, go), lerp(0.3 * k, -0.35, go), -0.15 * go);
-    return go > 0 ? 'shout' : 'angry';
-  }
-  const e = ctx.ext;
-  const sweep = lerp(1.35, -0.9, ctx.activeProgress); // de l'extérieur vers l'intérieur
-  leg.hip.quaternion.setFromEuler(legTurn.set(-2.15 * e, sweep * e, 0, 'YXZ'));
-  leg.hip.scale.setScalar(lerp(1, 1.35 * (fig.legSize?.kickStretch ?? 1), e));
-  leg.knee.rotation.x = lerp(0.6, 0.05, e);
-  other.knee.rotation.x = 0.12;
-  fig.torso.rotation.set(-0.25 * e, sweep * 0.4 * e, 0.4 * e);
-  fig.neck.rotation.set(0.15 * e, -sweep * 0.3 * e, -0.25 * e);
-  return 'shout';
+  crouch(fig, k.down);
+  fig.root.rotation.x = k.root;
+  leg.hip.quaternion.setFromEuler(legTurn.set(k.hip, k.yaw, 0, 'YXZ'));
+  leg.hip.scale.setScalar(1 + (1.35 * (fig.legSize?.kickStretch ?? 1) - 1) * k.reach);
+  leg.knee.rotation.x = k.knee;
+  if (leg.foot) leg.foot.rotation.x = k.foot;
+  fig.torso.rotation.set(k.bend, k.twist, k.tilt);
+  fig.neck.rotation.set(k.nod, k.look, k.roll);
+  return frame < ctx.move.startup * 0.5 ? 'angry' : 'shout';
 }
 
 // --- Pas -----------------------------------------------------------------------------

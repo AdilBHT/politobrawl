@@ -6,7 +6,7 @@
 
 import { getCharacter } from '../fighters/characters.js';
 import { setCharacter, getMove, MAX_HEALTH } from '../fighters/fighter.js';
-import { METERS } from '../fighters/moves.js';
+import { METERS, STAMINA } from '../fighters/moves.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const num = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -37,6 +37,9 @@ export function serializeFighter(f) {
     gf: f.guardFlash,
     pf: f.parryFlash ? 1 : 0,
     h: r3(f.health),
+    en: r3(f.stamina),
+    ex: f.exhausted ? 1 : 0,
+    fe: f.feints,
     sp: r3(f.special),
     su: r3(f.superMeter),
     og: f.onGround ? 1 : 0,
@@ -72,6 +75,7 @@ export function applyFighter(f, s) {
   const prevFrame = f.stateFrame;
   f.state = STATES.has(s.st) ? s.st : 'free';
   f.stateFrame = num(s.sf);
+  f.prevFrame = f.state === prevState && f.stateFrame >= prevFrame ? prevFrame : 0;
   // Le coup en cours : on recrée l'objet seulement quand un NOUVEAU coup commence
   // (l'affichage s'en sert pour savoir quand jouer le son « fouit »).
   if (f.state === 'attack' && Array.isArray(s.a) && ATTACKS.has(s.a[0])) {
@@ -102,6 +106,9 @@ export function applyFighter(f, s) {
   f.guardFlash = num(s.gf);
   f.parryFlash = !!s.pf;
   f.health = clamp(s.h, 0, MAX_HEALTH);
+  f.stamina = clamp(num(s.en, STAMINA.max), 0, STAMINA.max);
+  f.exhausted = !!s.ex;
+  f.feints = num(s.fe);
   f.special = clamp(s.sp, 0, 1);
   f.superMeter = clamp(s.su, 0, METERS.superMax);
   f.onGround = !!s.og;

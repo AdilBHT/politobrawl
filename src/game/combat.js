@@ -2,8 +2,8 @@
 // est-il bloqué ou paré, qu'est-ce qui se passe quand il touche,
 // les ondes (projectiles) et les corps qui se poussent.
 
-import { FIGHTER_RADIUS, clampToArena, setState, angleDiff } from '../fighters/fighter.js';
-import { COMBO, COUNTER, DODGE, GUARD, METERS, TOUGH, dodgeProtection } from '../fighters/moves.js';
+import { FIGHTER_RADIUS, clampToArena, setState, angleDiff, gainStamina, spendStamina } from '../fighters/fighter.js';
+import { COMBO, COUNTER, DODGE, GUARD, METERS, STAMINA, TOUGH, blockCost, dodgeProtection } from '../fighters/moves.js';
 import { ARENA_HALF_SIZE } from './arena.js';
 
 // Le corps d'un combattant, pour les coups reçus : un « cylindre arrondi »
@@ -118,6 +118,10 @@ function applyDodge(target, { attacker, move, arm = 0, projectile = false }) {
   target.dodge.success = true;
   target.dodge.successFrame = target.stateFrame;
   target.dodgeTired = 0;
+  // Une esquive réussie ne coûte rien (une parfaite redonne même du souffle)
+  if (!target.dodge.wasExhausted) target.exhausted = false;
+  gainStamina(target, target.dodge.cost + (perfect ? STAMINA.perfectGain : 0));
+  target.dodge.cost = 0;
   gainSuper(target, DODGE.superGain * (perfect ? 2 : 1));
   if (counter) {
     target.counterTimer = COUNTER.frames;
@@ -241,10 +245,13 @@ function applyHit(target, info) {
       if (!info.projectile) stun(attacker, GUARD.parryStun, true);
       target.guardFlash = 12;
       target.parryFlash = true;
+      gainStamina(target, STAMINA.parryGain);
       return { ...fx, type: 'parry', hitstop: 10, combo: 0 };
     }
-    // Coup final (ou coup qui casse la garde) : la garde est cassée.
-    if (breaksGuard) {
+    // Coup final (ou coup qui casse la garde), ou plus assez d'endurance : la garde cède.
+    const worn = !breaksGuard && blockCost(move) >= target.stamina;
+    if (breaksGuard || worn) {
+      if (worn) spendStamina(target, STAMINA.max);
       const dmg = Math.round(move.damage * GUARD.guardBreakDamage * attacker.char.stats.power);
       target.health = Math.max(0, target.health - dmg);
       stun(target, GUARD.guardBreakStun, true);
@@ -252,6 +259,7 @@ function applyHit(target, info) {
       target.hitFlash = 8;
       return { ...fx, type: 'guardbreak', hitstop: 8, combo: comboStep };
     }
+    spendStamina(target, blockCost(move));
     // Coup bloqué : juste un petit recul. Un coup fort fait quand même un peu mal.
     if (move.isHeavy) {
       const chip = Math.round(move.damage * GUARD.heavyChip * attacker.char.stats.power * target.char.stats.defense);
@@ -280,6 +288,7 @@ function applyHit(target, info) {
     Math.round(
       move.damage *
         counterDamage *
+        (attacker.exhausted && move.isNormal ? STAMINA.damage : 1) *
         (tough ? TOUGH.damage : 1) *
         (punished ? DODGE.punish : 1) *
         (finisher ? COMBO.finisherDamage * attacker.char.passive.comboBonus : 1) *

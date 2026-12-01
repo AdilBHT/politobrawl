@@ -11,7 +11,7 @@
 //   - 'ko'        : K.O., la manche est finie pour lui
 
 import { ARENA_HALF_SIZE } from '../game/arena.js';
-import { MOVES, COMBO, COUNTER, DODGE, HOLD, METERS, moveDuration } from './moves.js';
+import { MOVES, COMBO, COUNTER, DODGE, FEINT, HOLD, METERS, STAMINA, moveDuration } from './moves.js';
 import { CHARACTERS } from './characters.js';
 
 // Réglages du mouvement (on les ajustera pour trouver le bon « ressenti »).
@@ -38,7 +38,9 @@ const TUNING = {
   closeRange: 2.4, // tout près : des pas de boxeur, on ne court plus...
   closeSpeed: 0.55, // ... de côté et en arrière (55 % de la vitesse)
   dodgeBuffer: 0.2, // une esquive demandée un peu trop tôt part dès que possible
-  contact: 1.15, // l'élan d'un coup fort s'arrête à cette distance (il ne pousse pas l'adversaire)
+  contact: 1.15, // l'élan d'un coup fort ralentit puis s'arrête à cette distance (il ne pousse pas l'adversaire)
+  contactEase: 9, // plus c'est petit, plus il ralentit tôt en approchant
+  stalkAccel: 18, // à quelle vitesse il se met à avancer en armant son coup (m/s²)
   stalkDistance: 1.4, // en armant un coup fort, on avance jusqu'à cette distance
   radius: 0.5, // rayon du corps
   downFrames: 40, // temps passé au sol après une mise au sol
@@ -75,6 +77,12 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     prevFacing: facing,
     onGround: true,
     health: MAX_HEALTH,
+    stamina: STAMINA.max, // endurance (0 à 100)
+    staminaDelay: 0, // frames avant que l'endurance remonte
+    exhausted: false, // à bout de souffle
+    flurry: 0, // coups rapides donnés d'affilée, sans pause
+    flurryTimer: 0, // frames avant que ce compte reparte de zéro
+    feints: 0, // nombre de feintes faites (l'affichage repère ainsi les nouvelles)
     special: 0, // jauge du coup spécial (0 à 1, se recharge avec le temps)
     superMeter: 0, // jauge du super (0 à 100, se remplit en donnant et recevant des coups)
     pendingProjectile: null, // onde à lancer (le jeu la crée)
@@ -84,6 +92,7 @@ export function resetFighter(f, { x = 0, z = 0, facing = 0 } = {}) {
     teleported: null, // { from, to } : vient de se téléporter (effet visuel)
     state: 'free',
     stateFrame: 0, // nombre de frames passées dans l'état actuel
+    prevFrame: 0, // ... au pas précédent (l'affichage s'en sert pour rester fluide)
     attack: null, // { name, move, hasHit, comboStep }
     hitstunFrames: 0,
     dizzy: false, // étourdi (après une parade ou une garde cassée)
@@ -153,14 +162,36 @@ export function freezeFighter(f) {
   f.prevPos.y = f.pos.y;
   f.prevPos.z = f.pos.z;
   f.prevFacing = f.facing;
+  f.prevFrame = f.stateFrame;
 }
 
 export function setState(f, state) {
   f.state = state;
   f.stateFrame = 0;
+  f.prevFrame = 0;
   if (state !== 'attack') f.attack = null;
   if (state !== 'hitstun') f.dizzy = false;
   if (state !== 'dodge') f.dodge = null;
+}
+
+// Dépense de l'endurance. Déjà à bout de souffle, une action ne coûte plus rien
+// (sinon, on ne récupérerait jamais).
+export function spendStamina(f, amount) {
+  if (f.exhausted || amount <= 0) return;
+  f.stamina = Math.max(0, f.stamina - amount);
+  f.staminaDelay = STAMINA.delay;
+  if (f.stamina === 0) f.exhausted = true;
+}
+
+export function gainStamina(f, amount) {
+  f.stamina = Math.min(STAMINA.max, f.stamina + amount);
+  if (f.stamina >= STAMINA.recover) f.exhausted = false;
+}
+
+// Peut-on encore annuler le coup en cours (feinte) ?
+export function canFeint(f) {
+  if (!FEINT.enabled || f.state !== 'attack' || !f.attack.move.isHeavy) return false;
+  return f.stateFrame >= FEINT.first && f.stateFrame <= f.attack.move.startup - FEINT.last;
 }
 
 function faceTowards(f, opponent, maxTurn = Math.PI) {
@@ -219,8 +250,11 @@ function startDodge(f, opponent) {
     tired: f.dodgeTired > 0,
     success: false,
     successFrame: 0,
+    cost: f.exhausted ? 0 : Math.min(STAMINA.dodge, f.stamina), // rendu si elle réussit
+    wasExhausted: f.exhausted, // (elle ne doit pas nous laisser à bout de souffle non plus)
   };
   f.dodgeTimer = 0;
+  spendStamina(f, STAMINA.dodge);
 }
 
 // Le même coup fort, mais plus lent à s'armer (gardé en mémoire pour ne pas le recréer).
@@ -260,8 +294,16 @@ function startAttack(f, name, opponent, comboStep) {
     } else if (comboStep > 1) {
       f.stateFrame = HOLD.waitFrame; // dans un combo, pas de coup fort : inutile d'attendre
     } else {
-      f.attack.charging = f.onGround;
+      f.attack.charging = f.onGround && !f.exhausted; // à bout de souffle : pas de coup fort
     }
+  }
+  if (move.isHeavy) spendStamina(f, STAMINA.heavy);
+  else if (move.isNormal && !f.attack.counter) {
+    // Un combo coûte peu, mais frapper sans jamais faire de pause fatigue de plus en plus
+    f.flurry++;
+    f.flurryTimer = STAMINA.flurryReset;
+    f.attack.cost = STAMINA.quick + Math.max(0, f.flurry - STAMINA.flurryFree) * STAMINA.flurryStep;
+    spendStamina(f, f.attack.cost);
   }
   f.counterTimer = 0;
   if (name === 'special') f.special = 0;
@@ -287,6 +329,7 @@ export function updateFighter(f, input, dt, opponent = null) {
   if (f.invuln > 0) f.invuln--;
   if (f.dodgeTired > 0) f.dodgeTired--;
   if (f.counterTimer > 0) f.counterTimer--;
+  if (f.flurryTimer > 0 && --f.flurryTimer === 0) f.flurry = 0;
 
   trackPush(f, input, opponent);
 
@@ -328,9 +371,21 @@ export function updateFighter(f, input, dt, opponent = null) {
       // Appui court ou long ? Le coup attend un tout petit peu avant de partir.
       if (f.attack.charging) {
         const button = f.attack.name;
-        if (f.hold[button] >= HOLD.frames) startAttack(f, f.attack.move.heavy, opponent, 0);
+        if (f.hold[button] >= HOLD.frames && !f.exhausted) {
+          gainStamina(f, f.attack.cost); // (on ne paie que le coup fort)
+          f.flurry--;
+          startAttack(f, f.attack.move.heavy, opponent, 0);
+        } else if (f.exhausted) f.attack.charging = false;
         else if (!input[`${button}Held`]) f.attack.charging = false;
         else f.stateFrame = Math.min(f.stateFrame, HOLD.waitFrame);
+      }
+      // Feinte : il annule son coup fort (et se retrouve en garde)
+      if (input.guardHeld && canFeint(f)) {
+        spendStamina(f, STAMINA.feint);
+        f.feints++;
+        f.bufferedAttack = null;
+        setState(f, 'free');
+        break;
       }
       const { move, hasHit, comboStep } = f.attack;
       // Un coup fort suit l'adversaire des yeux pendant qu'il s'arme
@@ -389,6 +444,10 @@ export function updateFighter(f, input, dt, opponent = null) {
     f.health = Math.min(MAX_HEALTH, f.health + f.char.passive.regen * dt);
   }
 
+  // --- Endurance : remonte quand on souffle (pas pendant un coup, une esquive, ni en garde) ---
+  if (f.staminaDelay > 0) f.staminaDelay--;
+  else if (!['attack', 'dodge', 'block', 'ko'].includes(f.state)) gainStamina(f, STAMINA.regen * dt);
+
   // --- Jauge du coup spécial : se recharge avec le temps ---
   if (!(f.state === 'attack' && f.attack.name === 'special') && f.state !== 'ko') {
     f.special = Math.min(1, f.special + (dt / METERS.specialSeconds) * f.char.passive.specialRate);
@@ -416,7 +475,7 @@ export function updateFighter(f, input, dt, opponent = null) {
   else if (free) accel = moving ? T.groundAccel : T.groundFriction;
   else if (f.state === 'attack' || f.state === 'block' || f.state === 'dodge') accel = T.attackFriction;
   else accel = T.hitstunFriction;
-  let speed = T.runSpeed * f.char.stats.speed;
+  let speed = T.runSpeed * f.char.stats.speed * (f.exhausted ? STAMINA.speed : 1);
   if (f.locked && moving) {
     // 1 = vers l'adversaire, 0 = de côté, -1 = en arrière
     const toward = (dx * (opponent.pos.x - f.pos.x) + dz * (opponent.pos.z - f.pos.z)) / ((distance || 1) * Math.min(1, len));
@@ -427,6 +486,7 @@ export function updateFighter(f, input, dt, opponent = null) {
     const back = T.backSpeed * step;
     speed *= side + (toward > 0 ? (1 - side) * toward : (side - back) * toward);
   }
+  const startVel = { x: f.vel.x, z: f.vel.z };
   f.vel.x = approach(f.vel.x, dx * speed, accel * dt);
   f.vel.z = approach(f.vel.z, dz * speed, accel * dt);
 
@@ -439,11 +499,12 @@ export function updateFighter(f, input, dt, opponent = null) {
     }
   }
 
-  // Il arme un coup fort : il avance vers l'adversaire
+  // Il arme un coup fort : il avance vers l'adversaire, et ralentit en arrivant
   if (f.state === 'attack' && f.attack.move.stalk && f.stateFrame <= f.attack.move.track && f.onGround) {
-    const step = distance > T.stalkDistance && distance < T.lockOff ? f.attack.move.stalk : 0;
-    f.vel.x = Math.sin(f.facing) * step;
-    f.vel.z = Math.cos(f.facing) * step;
+    const room = distance < T.lockOff ? Math.min(1, Math.max(0, (distance - T.stalkDistance) / 0.4)) : 0;
+    const step = f.attack.move.stalk * room;
+    f.vel.x = approach(startVel.x, Math.sin(f.facing) * step, T.stalkAccel * dt);
+    f.vel.z = approach(startVel.z, Math.cos(f.facing) * step, T.stalkAccel * dt);
   }
 
   // Petit déplacement au début d'une esquive
@@ -456,10 +517,15 @@ export function updateFighter(f, input, dt, opponent = null) {
     f.vel.z = Math.cos(f.facing) * ahead - Math.sin(f.facing) * left;
   }
 
-  // L'élan d'un coup fort s'arrête au contact, sinon l'adversaire finirait contre le mur
-  if (f.state === 'attack' && f.attack.move.isHeavy && distance < T.contact && f.onGround) {
-    f.vel.x = 0;
-    f.vel.z = 0;
+  // L'élan d'un coup fort ralentit en douceur en approchant du contact. (S'il s'arrêtait
+  // d'un coup, il avancerait par à-coups, ou pousserait l'adversaire contre le mur.)
+  if (f.state === 'attack' && f.attack.move.isHeavy && f.onGround) {
+    const limit = Math.max(0, distance - T.contact) * T.contactEase;
+    const forward = Math.hypot(f.vel.x, f.vel.z);
+    if (forward > limit) {
+      f.vel.x *= limit / forward;
+      f.vel.z *= limit / forward;
+    }
   }
 
   // --- Rotation : face à l'adversaire s'il est proche, sinon vers la direction de marche ---

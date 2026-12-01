@@ -8,14 +8,14 @@
 // « plan » (s'approcher, attaquer, se protéger, reculer, tourner autour...),
 // puis l'exécute jusqu'à la décision suivante.
 
-import { HOLD } from '../fighters/moves.js';
+import { FEINT, HOLD, STAMINA, dodgeOpensAt } from '../fighters/moves.js';
 
 export const DIFFICULTIES = {
   easy: {
     label: 'Stagiaire',
     reaction: 22, // frames entre deux décisions (et pour « voir » un coup arriver)
     aggression: 0.35, // envie d'attaquer quand il est à portée (0 à 1)
-    heavyDelay: 18, // frames en plus pour armer ses coups forts (18 = 1 s pour les voir venir)
+    heavyDelay: 12, // frames en plus pour armer ses coups forts (et autant de temps en plus pour les esquiver)
     cueSound: true, // un petit son aide le joueur à esquiver au bon moment
     idle: [75, 125], // pause entre deux attaques (frames, min-max)
     comboLength: [1, 1], // nombre de coups qu'il enchaîne (min-max)
@@ -30,13 +30,16 @@ export const DIFFICULTIES = {
     slip: 0.15, // chance d'esquiver un coup qu'il a eu le temps de voir
     slipError: 0.8, // ... et de ne pas choisir la bonne direction (donc pas de contre)
     counter: 0.3, // chance de contrer après avoir esquivé
+    feint: 0, // part de ses coups forts qui sont des feintes (face à quelqu'un qui esquive 1 fois sur 2)
+    patience: 0, // face à quelqu'un qui tape sans arrêt : chance de reculer pour le laisser s'épuiser
+    rest: 10, // en dessous de cette endurance, il arrête d'attaquer pour souffler
     slipLead: [2, 40], // esquive lancée X frames avant l'impact (trop tôt = ratée)
   },
   medium: {
     label: 'Député',
     reaction: 12,
     aggression: 0.55,
-    heavyDelay: 11, // 0,88 s (calé sur un vrai joueur : environ 1 esquive sur 2)
+    heavyDelay: 6, // calé sur un vrai joueur (environ 1 esquive sur 2)
     idle: [40, 72],
     comboLength: [1, 3],
     guard: 0.35,
@@ -47,9 +50,12 @@ export const DIFFICULTIES = {
     useSpecial: 0.35,
     useSuper: 0.6,
     heavy: 0.7,
-    slip: 0.5,
+    slip: 0.62,
     slipError: 0.5,
     counter: 0.6,
+    feint: 0.1,
+    patience: 0.3,
+    rest: 16,
     slipLead: [3, 32],
   },
   hard: {
@@ -70,6 +76,9 @@ export const DIFFICULTIES = {
     slip: 0.75,
     slipError: 0.2,
     counter: 0.9,
+    feint: 0.22,
+    patience: 0.6,
+    rest: 18,
     slipLead: [4, 22],
   },
 };
@@ -78,6 +87,7 @@ const PUNCH_RANGE = 1.75; // distance où le poing touche à coup sûr
 const KICK_RANGE = 2.0;
 const IDEAL_DISTANCE = 1.35; // distance où il aime se placer pour frapper
 const HEAVY_RANGE = 2.75; // il arme ses coups forts d'aussi loin (il avance ensuite) : on les voit venir
+const DODGE_PUNISH_FROM = 8; // après une feinte, il frappe dès que l'esquive ne protège plus des coups rapides
 const READABLE = 12; // il n'esquive que les coups assez lents pour être vus (frames de préparation)
 
 const EMPTY = {
@@ -98,6 +108,11 @@ const rand = (min, max) => min + Math.random() * (max - min);
 const randInt = (min, max) => Math.floor(rand(min, max + 1));
 const chance = (p) => Math.random() < p;
 
+// À quelle frame annuler ce coup fort ? Après l'élan, quand l'adversaire est tenté d'esquiver.
+export function planFeint(move) {
+  return randInt(dodgeOpensAt(move) + 4, move.startup - FEINT.last - 1);
+}
+
 export function createBot(level = 'medium') {
   const P = DIFFICULTIES[level];
   let plan = { type: 'wait', frames: 30 };
@@ -114,6 +129,12 @@ export function createBot(level = 'medium') {
   let heavy = null; // { button, frames, pressed } : coup fort en préparation
   let slip = null; // { attack, lead, x, z } : esquive prévue
   let lastJudged = null; // dernier coup lent déjà « vu » (il ne choisit qu'une fois)
+  let ownHeavy = null; // son dernier coup fort (il décide une seule fois s'il feinte)
+  let feintAt = null; // frame où il annule son coup fort
+  let dodgeHabit = 0.5; // l'adversaire esquive-t-il souvent ? (0 = jamais, 1 = toujours)
+  let dodgeSeen = false; // a-t-il esquivé pendant ce coup fort ?
+  let baitFrames = 0; // après une feinte : temps pour punir l'adversaire qui a esquivé
+  let resting = false; // il souffle pour récupérer de l'endurance
   let counterSeen = false; // a déjà décidé quoi faire de son contre
 
   function chooseCombo(punishing) {
@@ -184,6 +205,22 @@ export function createBot(level = 'medium') {
       return;
     }
 
+    // Fatigué : il prend ses distances pour souffler (sauf belle occasion)
+    if (self.exhausted || self.stamina < P.rest) resting = true;
+    else if (self.stamina > P.rest + 30) resting = false;
+    if (resting && !oppVulnerable) {
+      plan = { type: dist < 2.8 ? 'retreat' : 'strafe', frames: randInt(18, 32) };
+      return;
+    }
+
+    // Il tape sans arrêt : on recule et on le laisse se fatiguer
+    if (opp.flurry > STAMINA.flurryFree && !opp.exhausted && dist < 2.6 && chance(P.patience)) {
+      plan = { type: 'retreat', frames: randInt(14, 24) };
+      return;
+    }
+    // Il est à bout de souffle : c'est le moment d'attaquer
+    if (opp.exhausted && chance(P.patience)) idleTimer = 0;
+
     // Une ouverture ! (adversaire étourdi ou qui a raté son coup)
     if (oppVulnerable && chance(P.punish)) {
       if (dist < PUNCH_RANGE) startCombo(true);
@@ -205,7 +242,8 @@ export function createBot(level = 'medium') {
     }
 
     // À portée : attaquer, se protéger, reculer ou tourner autour.
-    const r = Math.random();
+    // (il attaque plus volontiers un adversaire à bout de souffle)
+    const r = Math.random() * (opp.exhausted ? 0.7 : 1);
     if (idleTimer <= 0 && r < P.aggression) {
       if (dist < PUNCH_RANGE) startCombo(false, opp.state === 'block' && opp.stateFrame > P.reaction);
       else plan = { type: 'approach', frames: 15, thenAttack: true };
@@ -231,6 +269,37 @@ export function createBot(level = 'medium') {
       const toOpp = { x: dx / dist, z: dz / dist };
 
       if (idleTimer > 0) idleTimer--;
+
+      // --- Feinte : il annule parfois son coup fort après s'être élancé ---
+      if (self.state === 'attack' && self.attack.move.isHeavy) {
+        if (self.attack !== ownHeavy) {
+          // Il retient si l'adversaire a esquivé le coup fort précédent : feinter
+          // quelqu'un qui n'esquive jamais ne sert à rien
+          if (ownHeavy) dodgeHabit += ((dodgeSeen ? 1 : 0) - dodgeHabit) * 0.35;
+          ownHeavy = self.attack;
+          dodgeSeen = false;
+          feintAt = FEINT.enabled && chance(P.feint * 2 * dodgeHabit) && self.stamina > STAMINA.feint * 2 ? planFeint(self.attack.move) : null;
+        }
+        if (opp.state === 'dodge') dodgeSeen = true;
+        if (feintAt !== null && self.stateFrame >= feintAt) {
+          input.guardHeld = true;
+          heavy = null;
+          feintAt = null;
+          baitFrames = 30;
+          return input;
+        }
+        // Sinon il va au bout de son coup : se mettre en garde maintenant l'annulerait
+        heavy = null;
+        return input;
+      }
+      if (baitFrames > 0) {
+        baitFrames--;
+        // L'adversaire a esquivé pour rien : il est bientôt à découvert
+        if (opp.state === 'dodge' && opp.stateFrame >= DODGE_PUNISH_FROM && self.state !== 'attack' && dist < KICK_RANGE) {
+          baitFrames = 0;
+          if (chance(P.punish)) startCombo(true);
+        }
+      }
 
       // Sonné, au sol, K.O. : il ne contrôle rien, il oublie son plan.
       if (self.state === 'hitstun' || self.state === 'knockdown' || self.state === 'ko') {

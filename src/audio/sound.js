@@ -133,10 +133,20 @@ export function createSound() {
       tone({ type: 'triangle', from: vary(170), to: 520, duration: 0.36, volume: 0.16, attack: 0.05 });
       noise({ from: 300, to: 1500, q: 2, duration: 0.36, volume: 0.06 });
     },
-    // « Maintenant ! » : il s'élance, c'est le moment d'esquiver
+    // « Maintenant ! » : il arme un coup fort, c'est le moment d'esquiver
     now() {
       tone({ type: 'triangle', from: 988, duration: 0.09, volume: 0.22 });
       tone({ type: 'triangle', from: 1480, duration: 0.14, volume: 0.2, delay: 0.05 });
+    },
+    // À bout de souffle : il halète
+    pant() {
+      noise({ from: vary(700), to: 1100, q: 0.8, duration: 0.2, volume: 0.1 });
+      noise({ from: vary(900), to: 450, q: 0.8, duration: 0.28, volume: 0.12, delay: 0.24 });
+    },
+    // Feinte : le coup est retenu
+    feint() {
+      noise({ from: vary(1500), to: 500, q: 1.2, duration: 0.12, volume: 0.16 });
+      tone({ type: 'triangle', from: 420, to: 260, duration: 0.1, volume: 0.08 });
     },
     // Esquive : froissement de costume
     dodge() {

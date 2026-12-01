@@ -5,18 +5,21 @@
 // directement la flèche à tenir À L'ÉCRAN pour gagner un contre.
 
 import { DIFFICULTIES } from '../ai/bot.js';
+import { FEINT } from '../fighters/moves.js';
 import { dodgeCue } from '../game/combat.js';
 
 // Les paliers de l'entraînement : vitesse du jeu pendant que le coup arrive, et
-// frames en plus pour armer les coups forts (18 = 1 s pour les voir venir).
-// Les trois derniers ont la vitesse des trois niveaux de l'ordi (like = son nom).
+// frames en plus pour armer les coups forts.
+// Les trois derniers ont la vitesse des trois niveaux de l'ordi (like = son nom),
+// et autant de feintes qu'eux (feint).
+const EASY = DIFFICULTIES.easy.heavyDelay;
 export const TRAINING_LEVELS = [
-  { speed: 0.5, heavyDelay: 18 },
-  { speed: 0.7, heavyDelay: 18 },
-  { speed: 0.85, heavyDelay: 18 },
+  { speed: 0.5, heavyDelay: EASY },
+  { speed: 0.7, heavyDelay: EASY },
+  { speed: 0.85, heavyDelay: EASY },
   { speed: 1, heavyDelay: DIFFICULTIES.easy.heavyDelay, like: DIFFICULTIES.easy.label },
-  { speed: 1, heavyDelay: DIFFICULTIES.medium.heavyDelay, like: DIFFICULTIES.medium.label },
-  { speed: 1, heavyDelay: DIFFICULTIES.hard.heavyDelay, like: DIFFICULTIES.hard.label },
+  { speed: 1, heavyDelay: DIFFICULTIES.medium.heavyDelay, like: DIFFICULTIES.medium.label, feint: DIFFICULTIES.medium.feint },
+  { speed: 1, heavyDelay: DIFFICULTIES.hard.heavyDelay, like: DIFFICULTIES.hard.label, feint: DIFFICULTIES.hard.feint },
 ];
 const TO_LEVEL_UP = 3; // esquives réussies pour accélérer (un raté en enlève une)
 const TO_LEVEL_DOWN = 2; // ratés d'affilée pour ralentir
@@ -85,6 +88,9 @@ export function createTrainer() {
     get heavyDelay() {
       return TRAINING_LEVELS[s.level].heavyDelay;
     },
+    get feintChance() {
+      return FEINT.enabled ? (TRAINING_LEVELS[s.level].feint ?? 0) : 0;
+    },
     // À chaque pas de jeu, même pendant une micro-pause (pour ne rater aucun appui).
     // Renvoie le repère d'esquive (voir dodgeCue dans combat.js).
     step(me, opponent, dodgePressed) {
@@ -93,14 +99,14 @@ export function createTrainer() {
       const current = cue ? opponent.attack : null;
       if (current && current !== attack) {
         attack = current;
-        pressed = null;
+        pressed = me.state === 'dodge' ? 'early' : null; // esquive lancée avant même qu'il arme
         lateFrames = 0;
       }
       if (lateFrames > 0) lateFrames--;
       if (dodgePressed) {
         if (cue && me.state !== 'dodge') pressed = cue.open ? 'open' : 'early';
         else if (lateFrames > 0) {
-          say('Trop tard ! Appuie dès qu’il s’élance vers toi.');
+          say('Trop tard ! Appuie dès qu’il arme son coup.');
           lateFrames = 0;
         }
       }
@@ -129,13 +135,19 @@ export function createTrainer() {
         return;
       }
       const slower = miss();
-      if (pressed === 'early') say('Trop tôt ! Attends qu’il s’élance vers toi.');
+      if (pressed === 'early') say('Trop tôt ! Attends qu’il arme son coup.');
       else if (pressed === 'open') say('Tu étais occupé : ne frappe pas pendant qu’il arme son coup.');
       else {
-        say('Touché ! Appuie sur Esquive quand il s’élance vers toi.');
+        say('Touché ! Appuie sur Esquive dès qu’il arme son coup.');
         lateFrames = LATE_FRAMES; // (s'il appuie maintenant, c'était « trop tard »)
       }
       if (slower) s.note += ' On ralentit un peu.';
+    },
+    // Quelqu'un vient de feinter (0 = le joueur, 1 = le partenaire)
+    onFeint(side) {
+      if (side === 0) say('Belle feinte ! S’il esquive pour rien, il est à découvert : frappe !');
+      else if (pressed) say('C’était une feinte ! Ça arrive à tout le monde : protège-toi vite.');
+      else say('C’était une feinte : bien vu, tu n’as pas bougé !');
     },
     // Le joueur a frappé un coup fort déjà armé
     onArmor() {
@@ -170,6 +182,9 @@ export function createCoach() {
     get heavyDelay() {
       return trainer.heavyDelay;
     },
+    get feintChance() {
+      return trainer.feintChance;
+    },
     get timeScale() {
       return enabled ? trainer.state.speed : 1;
     },
@@ -181,6 +196,9 @@ export function createCoach() {
     },
     onEvent(event, move) {
       if (enabled) trainer.onEvent(event, move);
+    },
+    onFeint(side) {
+      if (enabled) trainer.onFeint(side);
     },
     onArmor() {
       if (enabled) trainer.onArmor();
@@ -197,13 +215,14 @@ export function createCoach() {
         else if (cue.open) show(`MAINTENANT : ${button()} !${hint}`, 'go');
         else show(`Attends…${hint}`, 'wait');
       } else if (me.counterTimer > 0) show('CONTRE : Poing ou Pied !', 'urgent');
+      else if (me.exhausted) show('À bout de souffle : arrête de frapper et souffle. Tu peux toujours esquiver !');
       else if (s.noteFrames > 0) show(s.note);
       else {
         const last = s.level === TRAINING_LEVELS.length - 1;
         const { like } = TRAINING_LEVELS[s.level];
         const speed = `Vitesse ${s.level + 1}/${TRAINING_LEVELS.length}${like ? ` (${like})` : ''}`;
         const progress = last ? 'au maximum !' : `esquives : ${s.wins}/${TO_LEVEL_UP}`;
-        show(`${speed} · ${progress}\nQuand il s’élance vers toi : ${button()}`);
+        show(`${speed} · ${progress}\nDès qu’il arme son coup : ${button()}`);
       }
     },
   };

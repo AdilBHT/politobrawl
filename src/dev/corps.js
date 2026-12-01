@@ -32,8 +32,8 @@ const makeFighter = (speed = 0, state = 'free') => ({
   state, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 10, attack: { comboStep: 1, arm: -1 },
   guardFlash: 0, parryFlash: false, dodge: null,
 });
-const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, dodge = null }) =>
-  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), dodge, stateFrame: frame ?? 10 }, {
+const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, dodge = null, stamina = 100, exhausted = false }) =>
+  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), dodge, stamina, exhausted, stateFrame: frame ?? 10 }, {
     attacking: !!anim, anim, ext: 1, activeProgress: 0.5, move: frame !== null ? MOVES[anim] : { startup: -1, teleport: { frame: 0 } }, t, runPhase, celebrate,
   });
 
@@ -54,17 +54,21 @@ function drawSheet() {
     { label: 'Poing', turn: 1.1, t: 1, anim: 'punch' },
     { label: 'Pied', turn: 1.1, t: 1, anim: 'kick' },
     { label: 'Garde (face)', turn: 0, t: 1, state: 'block' },
+    { label: 'Garde fatiguée', turn: 0, t: 1, state: 'block', stamina: 20 },
+    { label: 'Garde épuisée', turn: 0.6, t: 1, state: 'block', stamina: 5, exhausted: true },
+    { label: 'Fatigué', turn: 0.6, t: 1, state: 'free', stamina: 25 },
+    { label: 'À bout de souffle', turn: 0.9, t: 1, state: 'free', stamina: 5, exhausted: true },
     { label: 'Esquive gauche', turn: 0, t: 1, state: 'dodge', dodge: { kind: 'side', side: 1 } },
     { label: 'Esquive droite', turn: 0, t: 1, state: 'dodge', dodge: { kind: 'side', side: -1 } },
     { label: 'Se baisser', turn: 1.1, t: 1, state: 'dodge', dodge: { kind: 'duck', side: 0 } },
     { label: 'Reculer', turn: 1.1, t: 1, state: 'dodge', dodge: { kind: 'back', side: 0 } },
-    // (frame : image du coup ; il arme, puis s'élance)
-    { label: 'Poing fort : arme', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 13 },
-    { label: 'Poing fort : s’élance', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 30 },
-    { label: 'Poing fort', turn: 0.9, t: 1, anim: 'heavyPunch' },
+    // (frame : image du coup ; un seul mouvement continu)
+    { label: 'Poing fort : arme', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 14 },
+    { label: 'Poing fort : revient', turn: 1.0, t: 1, anim: 'heavyPunch', frame: 24 },
+    { label: 'Poing fort : touche', turn: 0.9, t: 1, anim: 'heavyPunch', frame: 29 },
     { label: 'Pied fort : arme', turn: 1.0, t: 1, anim: 'heavyKick', frame: 13 },
-    { label: 'Pied fort : s’élance', turn: 1.0, t: 1, anim: 'heavyKick', frame: 32 },
-    { label: 'Pied fort', turn: 0.6, t: 1, anim: 'heavyKick' },
+    { label: 'Pied fort : revient', turn: 1.0, t: 1, anim: 'heavyKick', frame: 22 },
+    { label: 'Pied fort : touche', turn: 0.6, t: 1, anim: 'heavyKick', frame: 28 },
     { label: 'Charge', turn: 1.1, t: 1, anim: 'charge' },
     { label: 'Massue', turn: 1.1, t: 1, anim: 'hammer' },
     { label: 'Touché', turn: 0.6, t: 1, state: 'hitstun' },

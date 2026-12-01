@@ -5,6 +5,8 @@ export function createHud() {
   const makeBar = (id) => ({
     special: document.querySelector(`#${id} .meter.special`),
     superEl: document.querySelector(`#${id} .meter.super`),
+    stamina: document.querySelector(`#${id} .stamina`),
+    lastStamina: '',
     lastSpecial: -1,
     lastSuper: -1,
     fill: document.querySelector(`#${id} .fill`),
@@ -57,6 +59,16 @@ export function createHud() {
         bar.superEl.firstElementChild.style.width = `${su}%`;
         bar.superEl.classList.toggle('ready', su >= 100);
       }
+    },
+    // Endurance, sous la barre de vie (ratio de 0 à 1 ; rouge = à bout de souffle).
+    setStamina(side, ratio, exhausted) {
+      const bar = bars[side];
+      const pct = Math.round(ratio * 100);
+      const key = `${pct}${exhausted}`;
+      if (key === bar.lastStamina) return;
+      bar.lastStamina = key;
+      bar.stamina.firstElementChild.style.width = `${pct}%`;
+      bar.stamina.classList.toggle('exhausted', exhausted);
     },
     setTimer(seconds) {
       if (seconds === lastTimer) return;
