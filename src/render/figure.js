@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { toonMaterial, addOutline } from './toon.js';
 import { papierMaterial, papierOutlineMaterial } from './papier.js';
 import { buildCarnivalHead, HEAD_R } from './head.js';
+import { addCracks } from './cracks.js';
 import { buildSculptedHair } from './hair.js';
 import { buildGlasses } from './glasses.js';
 import { buildCarnivalBody } from './body.js';
@@ -423,6 +424,8 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style 
   buildingStyle = 'toon';
 
   const fig = {
+    // Fissures de la tête en papier mâché ({ value: 0 à 1 }), null dans l'ancien style
+    cracks: mats.skinPainted ? addCracks(mats.skinPainted) : null,
     root, hips, torso, neck, head, arms, legs, face, phone, mats,
     hipY: body.hipY,
     legY: body.legY,

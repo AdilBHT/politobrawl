@@ -292,7 +292,12 @@ Chaque étape donne quelque chose de jouable à tester.
         Président (au lieu de 38 % et 34 %) ; protégé à partir de l'image 10 au lieu de 6 : 64 % et 57 %. Ce qui trompe : `poseReaction`
         fait quand même bouger sa tête quand il encaisse. Piste s'il en reparle : mieux le montrer (tête qui ne bouge plus, son
         plus sourd), sans effet lumineux.
-      - Fissures du papier mâché : après 14d.
+      - **Fissures du papier mâché** (validées le 2026-12-03) : plus un perso a perdu de vie, plus sa tête se
+        fissure ; vers la fin, des éclats de peinture laissent voir le papier journal. C'est la matière qui s'abîme, rien n'est posé
+        par-dessus. `src/render/cracks.js` (`crackAmount`, `addCracks`), appliqué par `fighterView.js` à partir de la vie : marche
+        aussi en ligne, sans rien envoyer de plus. Rien en dessous de 12 % de vie perdue, au plus vers 90 % ; au plus, 2 bords sur 3
+        seulement, pour qu'on **reconnaisse toujours le perso**. Se répare en douceur à la manche suivante. Pas dans l'ancien style.
+        Planche : `corps.html?planche=coups` (lignes « Fissures »). Pas plus lent à l'affichage (mesuré sur le PC).
       K.O. compté : idée à décider.
     - ✅ **Lot 4, défense et ordi** (validé le 2026-12-03, après le protocole de test 1).
       - **Un style de défense par perso** (`defense` dans `characters.js`, valeurs normales dans `DEFAULT_DEFENSE`). C'est

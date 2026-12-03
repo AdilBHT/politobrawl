@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { DOWN_FRAMES } from '../fighters/fighter.js';
+import { crackAmount, followCracks } from './cracks.js';
 import { HOLD } from '../fighters/moves.js';
 import { poseFigure } from './figure.js';
 import { buildGameFigure } from './gameFigure.js';
@@ -221,6 +222,8 @@ export function createFighterView(scene) {
           along: Math.abs(along), across,
         });
         smoothPose(dt, attacking || f.state === 'dodge' ? 55 : 28);
+        // Plus il a perdu de vie, plus sa tête en papier se fissure
+        if (fig.cracks) fig.cracks.value = followCracks(fig.cracks.value, crackAmount(f.health), dt);
       }
 
       // Toupie ou coup de pied retourné : le corps tourne sur lui-même. Si le coup est interrompu

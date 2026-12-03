@@ -72,6 +72,10 @@ function drawSheet() {
     { label: 'Coup au ventre', turn: 1.1, t: 1, state: 'hitstun', react: { level: 'body', side: 0, power: 1 } },
     { label: 'Coup dans les jambes', turn: 0.6, t: 1, state: 'hitstun', react: { level: 'legs', side: 0, power: 1 } },
     { label: 'K.O.', turn: 0.3, t: 1, state: 'ko' },
+    // Fissures du papier mâché (vie perdue)
+    { label: 'Fissures : 40 % de vie perdue', turn: 0.5, t: 1, state: 'free', crack: 0.36 },
+    { label: 'Fissures : 70 %', turn: 0.5, t: 1, state: 'free', crack: 0.74 },
+    { label: 'Fissures : au plus', turn: -0.5, t: 1, state: 'free', crack: 1 },
     // Coups de pied : chaque geste, avant l'impact et à l'impact
     ...['direct', 'low', 'spin'].flatMap((kick) =>
       [['part', 8], ['touche', 12]].map(([step, frame]) => ({ label: `Pied ${kick} : ${step}`, turn: 1.1, t: 1, anim: 'kick', kick, frame }))),
@@ -105,6 +109,7 @@ function drawSheet() {
       const runPhase = (row.phase ?? 0) / (fig.motion?.gait.cadence ?? 1);
       pose(fig, { ...row, runPhase, char: c });
       fig.root.rotation.y = row.turn + fig.turn;
+      if (fig.cracks) fig.cracks.value = row.crack ?? 0;
       camera.position.set(0, 0, 8);
       scene.overrideMaterial = row.shadow ? shadowMat : null;
       renderer.render(scene, camera);

@@ -1641,6 +1641,77 @@ test('il pare plus souvent quelqu’un qui commence toujours par des coups rapid
     Object.assign(DIFFICULTIES.hard, saved);
   }
 });
+console.log('Fissures du papier mâché');
+const K = await server.ssrLoadModule('/src/render/cracks.js');
+const GF = await server.ssrLoadModule('/src/render/gameFigure.js');
+const FIG = await server.ssrLoadModule('/src/render/figure.js');
+test('les fissures suivent la vie perdue : rien au début, de plus en plus, au plus vers la fin', () => {
+  assert.equal(K.crackAmount(100), 0);
+  assert.equal(K.crackAmount(90), 0); // une petite égratignure ne fissure rien
+  assert.equal(K.crackAmount(0), 1);
+  assert.equal(K.crackAmount(-20), 1);
+  let last = -1;
+  for (let h = 100; h >= 0; h -= 5) {
+    const a = K.crackAmount(h);
+    assert.ok(a >= last && a >= 0 && a <= 1);
+    last = a;
+  }
+  assert.ok(K.crackAmount(60) > 0.2 && K.crackAmount(60) < 0.5);
+});
+test('elles apparaissent vite quand on est touché, et s’effacent en douceur (nouvelle manche)', () => {
+  let shown = 0;
+  shown = K.followCracks(shown, 1, 0.2);
+  assert.ok(shown > 0.9, `${shown}`); // en 0,2 s, presque tout le coup se voit
+  let back = 1;
+  const steps = [];
+  for (let i = 0; i < 120; i++) {
+    back = K.followCracks(back, 0, 1 / 60);
+    steps.push(back);
+  }
+  assert.ok(steps[5] > 0.75, 'pas de saut d’un coup'); // après 0,1 s : encore là
+  assert.ok(back < 0.1, `${back}`); // après 2 s : presque réparé
+});
+test('chaque perso a ses propres fissures, et l’ancien style n’en a pas', () => {
+  const char = getCharacter('macron');
+  const a = GF.buildGameFigure(char, { still: true });
+  const b = GF.buildGameFigure(char, { still: true });
+  if (GF.GAME_STYLE === 'carnaval') {
+    assert.ok(a.cracks && b.cracks && a.cracks !== b.cracks);
+    a.cracks.value = 0.8;
+    assert.equal(b.cracks.value, 0);
+  }
+  const toon = FIG.buildFigure(char.look, { still: true });
+  assert.equal(toon.cracks, null);
+});
+test('en combat, la tête se fissure avec la vie, puis se répare à la manche suivante', () => {
+  if (GF.GAME_STYLE !== 'carnaval') return;
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    const scene = new THREE.Scene();
+    const w = arena({ gap: 6 });
+    const view = V.createFighterView(scene);
+    view.setCharacter(w.a.char);
+    const run = (frames) => {
+      for (let i = 0; i < frames; i++) {
+        w.step();
+        clock += 1000 / 60;
+        view.update(w.a, 1);
+      }
+      return view.figure.cracks.value;
+    };
+    assert.equal(run(10), 0);
+    w.a.health = 20;
+    const hurt = run(30);
+    assert.ok(Math.abs(hurt - K.crackAmount(20)) < 0.02, `${hurt}`);
+    F.resetFighter(w.a, { x: -1 }); // nouvelle manche
+    assert.ok(run(6) > 0.5, 'il ne se répare pas d’un coup');
+    assert.ok(run(180) < 0.05);
+  } finally {
+    performance.now = realNow;
+  }
+});
 console.log('En ligne');
 test('les commandes passent toutes', () => {
   const inp = { moveX: 1, moveZ: -0.5, jumpHeld: true, jumpPressed: false, punchPressed: true, kickPressed: false, specialPressed: true, superPressed: false, guardHeld: true, punchHeld: true, kickHeld: false, dodgePressed: true };
