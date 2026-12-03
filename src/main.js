@@ -346,7 +346,7 @@ const menus = createMenus({
   canPause: () => game.inMatch && match.state.phase !== 'matchOver',
   sound,
   gamepadNames: () => controls.gamepadNames(),
-  portraits: createPortraits(CHARACTERS),
+  portraits: createPortraits(CHARACTERS, (id, image) => menus.setPortrait(id, image)),
   propsSetting,
   // En ligne
   onlineHost: () => hostRoom(),

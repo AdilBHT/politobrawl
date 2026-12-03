@@ -1117,7 +1117,18 @@ test('caméra épaule : elle tourne sans à-coups et prend le chemin le plus cou
 test('caméra épaule : on voit toujours les deux combattants, et notre tête ne cache pas l’adversaire', () => {
   const problems = [];
   let checked = 0;
-  for (const aspect of [16 / 9, 812 / 375]) {
+  // Vraies têtes de carnaval, cheveux compris (mesurées dans le jeu) : y = milieu,
+  // r = demi-largeur, top = sommet. Cas difficiles : grosse tête devant petit perso,
+  // grand devant petit, petit devant grand.
+  const SIZES = {
+    lepen: { y: 1.61, r: 0.55, top: 2.15 },
+    bardella: { y: 1.9, r: 0.32, top: 2.38 },
+    macron: { y: 1.73, r: 0.45, top: 2.27 },
+    attal: { y: 1.54, r: 0.37, top: 2.11 },
+  };
+  const duels = [['lepen', 'attal'], ['bardella', 'attal'], ['macron', 'macron'], ['attal', 'bardella'], ['lepen', 'lepen']];
+  for (const [mine_, his_] of duels) for (const aspect of [16 / 9, 812 / 375]) {
+    const sizes = [SIZES[mine_], SIZES[his_]];
     const cam = new THREE.PerspectiveCamera(58, aspect, 0.1, 200);
     for (const [mx, mz] of [[0, 0], [9.5, 0], [0, -9.5], [9.5, 9.5], [-9.5, 9.5], [-9.5, -9.5]]) {
       for (const dist of [1, 1.4, 2, 3.5, 6, 10]) {
@@ -1131,19 +1142,19 @@ test('caméra épaule : on voit toujours les deux combattants, et notre tête ne
           cam.position.set(pose.position.x, pose.position.y, pose.position.z);
           cam.lookAt(pose.target.x, pose.target.y, pose.target.z);
           cam.updateMatrixWorld(true);
-          const name = `(${mx}, ${mz}) distance ${dist}, angle ${k * 30}°, écran ${aspect.toFixed(1)}`;
-          for (const [who, p] of [['moi', me], ['adversaire', opp]]) {
-            for (const h of [0.1, 1.9]) {
+          const name = `${mine_} contre ${his_}, (${mx}, ${mz}) distance ${dist}, angle ${k * 30}°, écran ${aspect.toFixed(1)}`;
+          for (const [who, p, size] of [['moi', me, sizes[0]], ['adversaire', opp, sizes[1]]]) {
+            for (const h of [0.1, size.top]) {
               const v = new THREE.Vector3(p.x, h, p.z).project(cam);
               // (nos pieds peuvent dépasser un peu en bas)
               const low = who === 'moi' && h < 1 ? -1.25 : -0.98;
               if (Math.abs(v.x) > 0.98 || v.y > 0.98 || v.y < low || v.z > 1) problems.push(`${name} : ${who} hors champ (${v.x.toFixed(2)}, ${v.y.toFixed(2)})`);
             }
           }
-          // Les deux têtes (rayon 0,36 m) ne doivent presque pas se superposer
-          const heads = [me, opp].map((p) => {
-            const center = new THREE.Vector3(p.x, 1.5, p.z);
-            return { dir: center.clone().sub(cam.position).normalize(), size: Math.asin(0.36 / center.distanceTo(cam.position)) };
+          // Les deux têtes ne doivent presque pas se superposer
+          const heads = [me, opp].map((p, i) => {
+            const center = new THREE.Vector3(p.x, sizes[i].y, p.z);
+            return { dir: center.clone().sub(cam.position).normalize(), size: Math.asin(sizes[i].r / center.distanceTo(cam.position)) };
           });
           const gap = heads[0].dir.angleTo(heads[1].dir);
           const overlap = heads[0].size + heads[1].size - gap;
@@ -1151,15 +1162,15 @@ test('caméra épaule : on voit toujours les deux combattants, et notre tête ne
           // Son corps et ses bras non plus ne doivent pas disparaître derrière nous.
           // (Dans un coin, la caméra est bloquée : on ne vérifie que le milieu de l'arène.)
           if (mx || mz) continue;
-          const balls = (p) => [[1.5, 0.4], [1, 0.28], [0.75, 0.26], [0.4, 0.2]].map(([y, r]) => ({ c: new THREE.Vector3(p.x, y, p.z), r }));
-          const mine = balls(me);
+          const balls = (p, size) => [[size.y, size.r], [1, 0.3], [0.75, 0.28], [0.4, 0.2]].map(([y, r]) => ({ c: new THREE.Vector3(p.x, y, p.z), r }));
+          const mine = balls(me, sizes[0]);
           const isHidden = (point) => {
             const line = new THREE.Line3(cam.position.clone(), point);
             return mine.some(({ c, r }) => line.closestPointToPoint(c, true, new THREE.Vector3()).distanceTo(c) < r);
           };
           const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)); // droite de l'écran
           const up = new THREE.Vector3(0, 1, 0);
-          const points = balls(opp).flatMap(({ c, r }) => Array.from({ length: 12 }, (_, i) => {
+          const points = balls(opp, sizes[1]).flatMap(({ c, r }) => Array.from({ length: 12 }, (_, i) => {
             const a = (i / 12) * Math.PI * 2;
             return c.clone().addScaledVector(right, Math.cos(a) * r * 0.8).addScaledVector(up, Math.sin(a) * r * 0.8);
           }));
@@ -1175,7 +1186,12 @@ test('caméra épaule : on voit toujours les deux combattants, et notre tête ne
     }
   }
   console.log(`         ${checked} situations vérifiées`);
-  assert.equal(problems.length, 0, `${problems.length} problèmes : ${problems.slice(0, 5).join(' | ')}`);
+  const kinds = {};
+  for (const p of problems) {
+    const kind = p.replace(/^.*? : /, '').replace(/[-0-9.,()% ]+/g, ' ').trim();
+    kinds[kind] = (kinds[kind] ?? 0) + 1;
+  }
+  assert.equal(problems.length, 0, `${problems.length} problèmes ${JSON.stringify(kinds)} : ${problems.slice(0, 6).join(' | ')}`);
 });
 
 console.log('Réactions aux coups');

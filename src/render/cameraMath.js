@@ -13,7 +13,9 @@ export const CAMERAS = ['tele', 'epaule'];
 const SHOULDER = {
   back: 3.2, // distance derrière le joueur (m)
   side: 1.9, // décalage vers la droite : on ne cache pas l'adversaire
-  near: { from: 2.4, to: 1, side: 1, back: 0.5 }, // tout près, elle glisse plus sur le côté et se rapproche
+  // Tout près, elle glisse plus sur le côté et se rapproche. side : au moins 1,85, sinon les
+  // grosses têtes de carnaval cachent la tête ou le bras armé de l'adversaire (voir les tests).
+  near: { from: 2.4, to: 1, side: 1.9, back: 0.5 },
   height: 3.3,
   farther: 0.15, // recule un peu quand l'adversaire s'éloigne (m par mètre)
   maxFarther: 1.2,

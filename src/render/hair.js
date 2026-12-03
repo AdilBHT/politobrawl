@@ -27,7 +27,7 @@
 //   greyTemples tempes plus claires (grisonnantes), 0 à 1
 
 import * as THREE from 'three';
-import { headSurface } from './head.js';
+import { headSurface, weldSeam } from './head.js';
 import { papierMaterial, addNormalOutline } from './papier.js';
 
 const DEFAULTS = {
@@ -81,7 +81,7 @@ function hairline(s, a, dx) {
   return h;
 }
 
-export function buildSculptedHair(styleIn, f, color, { segments = 110 } = {}) {
+export function buildSculptedHair(styleIn, f, color, { segments = 84 } = {}) {
   const s = { ...DEFAULTS, ...styleIn };
   const long = s.length > 0;
   const rows = Math.round(segments * 0.75);
@@ -193,18 +193,7 @@ export function buildSculptedHair(styleIn, f, color, { segments = 110 } = {}) {
   }
   geo.setIndex(kept);
   geo.computeVertexNormals();
-  // Couture du maillage (première et dernière colonne au même endroit) : même
-  // éclairage des deux côtés, sinon un trait vertical apparaît sur la tempe.
-  const nor = geo.attributes.normal;
-  for (let r = 0; r <= rows; r++) {
-    const i0 = r * (segments + 1);
-    const i1 = i0 + segments;
-    n.set(nor.getX(i0) + nor.getX(i1), nor.getY(i0) + nor.getY(i1), nor.getZ(i0) + nor.getZ(i1));
-    if (n.lengthSq() < 1e-9) continue; // point qui ne sert à aucun triangle
-    n.normalize();
-    nor.setXYZ(i0, n.x, n.y, n.z);
-    nor.setXYZ(i1, n.x, n.y, n.z);
-  }
+  weldSeam(geo, segments, rows);
 
   const mat = papierMaterial(color, 'hair', { vertexColors: true, side: long ? THREE.DoubleSide : THREE.FrontSide });
   const mesh = new THREE.Mesh(geo, mat);

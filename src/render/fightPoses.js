@@ -62,6 +62,12 @@ export function findGuardSpots(fig) {
   neck.rotation.x = GUARD_CHIN;
   root.updateMatrixWorld(true);
   const caster = new THREE.Raycaster();
+  // Seulement ce qui se voit, sans les contours : tester aussi leurs triangles pour les
+  // ignorer ensuite prenait 70 % du temps de construction des têtes de carnaval
+  const solid = [];
+  head.traverseVisible((o) => {
+    if (o.isMesh && !o.userData.isOutline) solid.push(o);
+  });
   const from = new THREE.Vector3();
   const forward = new THREE.Vector3(0, 0, -1);
   const size = new THREE.Box3();
@@ -77,7 +83,7 @@ export function findGuardSpots(fig) {
         from.set(x + dx, y + dy, 3);
         torso.localToWorld(from);
         caster.set(from, forward);
-        const hit = caster.intersectObject(head, true).find((h) => h.object.visible && !h.object.userData.isOutline);
+        const hit = caster.intersectObjects(solid, false)[0];
         if (hit) front = Math.max(front, torso.worldToLocal(hit.point).z);
       }
     }

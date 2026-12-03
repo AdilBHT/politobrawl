@@ -197,8 +197,9 @@ Chaque étape donne quelque chose de jouable à tester.
     Chaque `git push` sur `main` republie le jeu automatiquement (onglet *Actions* du dépôt, ~30 s).
     Les commits sont signés avec l'adresse anonyme GitHub (`87835893+AdilBHT@users.noreply.github.com`,
     réglée dans `git config user.email` du projet) : ne jamais remettre l'e-mail personnel.
-14. **Refonte visuelle « carnaval »** (en cours). Le jeu garde le style dessin animé jusqu'à la bascule (14d).
-    `look` = apparence du jeu, `carnivalLook` = apparence carnaval (construite en bas de `characters.js`).
+14. **Refonte visuelle « carnaval »** (en cours). **Le jeu utilise maintenant le style carnaval** (14d, validée le 2026-12-03).
+    Le style se choisit à un seul endroit : `GAME_STYLE` dans `src/render/gameFigure.js` (`'carnaval'` ou `'toon'`).
+    `look` = ancien style, `carnivalLook` = style carnaval (construit en bas de `characters.js`).
     Pages de création, seulement avec `npm run dev` (absentes du jeu publié) :
     `atelier.html` (styles, expressions, poses), `caricature.html` (photo → visage),
     `compare.html` (photo à côté de la caricature ; `?mood=angry` change l'expression ; image enregistrée
@@ -214,8 +215,20 @@ Chaque étape donne quelque chose de jouable à tester.
       zone de frappe, portée et vitesse restent les mêmes. Les jambes courtes s'étirent à l'impact du coup de pied,
       pour paraître porter aussi loin. `corps.html` = les 8 côte à côte (`?planche=coups` pour les coups), planches dans
       `photos/_corps.png` et `_coups.png`. Garder le réglage `sink` petit : sinon la tête monte et descend trop en marchant.
-    - 14c. Alléger les figurines (environ 70 000 à 85 000 triangles contre 11 000 avant), tester sur un vrai téléphone.
-    - 14d. Passer le jeu en style carnaval (combats, portraits, étoiles au-dessus de la tête…).
+    - ✅ **14c. Alléger les figurines** (validée le 2026-12-03 ; **reste à tester sur un vrai téléphone**) : en moyenne, 78 000 → 43 000
+      triangles, construction 132 → 52 ms, image 4,7 → environ 3 ms (2 persos en gros plan, 1920 × 1080, sur le PC ; ancien style :
+      11 000, 4 ms, 1,7 ms). Mesures : `perf.html` (marche aussi sur téléphone).
+      - Les triangles sont serrés sur le visage et espacés derrière le crâne (`columnAngle` dans `head.js`).
+      - Le hasard du papier est lu dans un bloc 3D préparé une fois (`noiseBlock` dans `papier.js`) au lieu d'être recalculé pour
+        chaque pixel. En qualité « basse » : papier simplifié (`setPaperDetail`).
+      - 70 % du temps de construction venait de `findGuardSpots` : il ignore maintenant les contours, garde son résultat en
+        mémoire, et n'est pas calculé pour les portraits (`still`). Les portraits sont préparés un par un après le menu.
+    - ✅ **14d. Style carnaval dans le jeu** (validée le 2026-12-03) : combats, portraits, étoiles, aura, perso au sol (`fig.lying`).
+      Aucune règle du combat n'a changé. Caméra épaule : tout près, elle glisse plus sur le côté (`near.side` 1 → 1,9, soit
+      55° au lieu de 47°), sinon les grosses têtes cachaient la tête ou le bras armé de l'adversaire (92 problèmes sur 2 180
+      situations). L'ancien test utilisait l'ancienne taille de tête et ne voyait rien : **si les têtes changent de taille,
+      mettre à jour `SIZES` dans `tools/test-combat.mjs`**. Contre un mur, la caméra est bloquée et peut cacher une
+      partie de l'adversaire.
     - 14e. Arènes et interface assorties.
     Garde, esquives et coups forts des deux styles : voir l'étape 15. Planche des coups en style dessin animé :
     `corps.html?planche=coups&style=toon`.

@@ -24,7 +24,40 @@ const PRESETS = {
   glossy: { strips: 0.3, weave: 0, scale: 12, gloss: 1, brush: 0.5 },
 };
 
+// Bloc de 32 × 32 × 32 valeurs au hasard (toujours les mêmes), qui se répète.
+const NOISE_SIZE = 32;
+let noiseTexture = null;
+function noiseBlock() {
+  if (noiseTexture) return noiseTexture;
+  const data = new Uint8Array(NOISE_SIZE ** 3);
+  let seed = 12345;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  noiseTexture = new THREE.Data3DTexture(data, NOISE_SIZE, NOISE_SIZE, NOISE_SIZE);
+  noiseTexture.format = THREE.RedFormat;
+  noiseTexture.minFilter = THREE.LinearFilter;
+  noiseTexture.magFilter = THREE.LinearFilter;
+  noiseTexture.wrapS = THREE.RepeatWrapping;
+  noiseTexture.wrapT = THREE.RepeatWrapping;
+  noiseTexture.wrapR = THREE.RepeatWrapping;
+  noiseTexture.unpackAlignment = 1;
+  noiseTexture.needsUpdate = true;
+  return noiseTexture;
+}
+
+// Détail du papier (bandes, fibres, relief), commun à toutes les matières.
+// Coupé en qualité graphique « basse » : il reste les couleurs et les 3 tons.
+const paperDetail = { value: 1 };
+export function setPaperDetail(on) {
+  paperDetail.value = on ? 1 : 0;
+}
+
 const NOISE_GLSL = /* glsl */ `
+#define NOISE_SIZE ${NOISE_SIZE}.0
+uniform highp sampler3D uNoise;
+uniform float uDetail;
 varying vec3 vPaperPos;
 uniform vec4 uPaper;   // strips, weave, scale, gloss
 uniform float uBrush;
@@ -35,14 +68,13 @@ float pHash(vec3 p) {
   p += dot(p, p.yzx + 33.33);
   return fract((p.x + p.y) * p.z);
 }
+// Bruit doux, lu dans un bloc de valeurs au hasard préparé une seule fois (voir
+// noiseBlock). Le recalculer pour chaque pixel était trop lourd pour un téléphone.
 float pNoise(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(pHash(i), pHash(i + vec3(1, 0, 0)), f.x), mix(pHash(i + vec3(0, 1, 0)), pHash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(pHash(i + vec3(0, 0, 1)), pHash(i + vec3(1, 0, 1)), f.x), mix(pHash(i + vec3(0, 1, 1)), pHash(i + vec3(1, 1, 1)), f.x), f.y),
-    f.z);
+  return texture(uNoise, (i + f + 0.5) / NOISE_SIZE).r;
 }
 
 // Une couche de bandes de papier : les bandes suivent la direction a et sont
@@ -92,9 +124,11 @@ export function papierMaterial(color, type = 'paper', extra = {}) {
   const uniforms = {
     uPaper: { value: new THREE.Vector4(preset.strips, preset.weave, preset.scale, preset.gloss) },
     uBrush: { value: preset.brush },
+    uNoise: { value: noiseBlock() },
+    uDetail: paperDetail,
   };
   mat.userData.paper = uniforms;
-  mat.customProgramCacheKey = () => 'papier-v1';
+  mat.customProgramCacheKey = () => 'papier-v2';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -120,7 +154,7 @@ vec3 getGradientIrradiance(vec3 normal, vec3 lightDirection) {
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `#include <normal_fragment_maps>
-{
+if (uDetail > 0.5) {
   vec3 pf = paperField(vPaperPos);
   // Relief : on penche la normale selon la pente du relief à l'écran
   vec3 dpdx = dFdx(-vViewPosition);

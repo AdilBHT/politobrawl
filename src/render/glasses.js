@@ -37,7 +37,7 @@ export function buildGlasses(options, { face, ears, marks, frame }) {
   const mat = new THREE.MeshBasicMaterial({ color: o.color });
   const group = new THREE.Group();
   const tube = (curve, steps, closed = false) =>
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, steps, o.thick, 6, closed), mat));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, steps, o.thick, 5, closed), mat));
 
   const sockets = face.eyes.map((eye) => eye.parent.position);
   const y = (sockets[0].y + sockets[1].y) / 2;
@@ -52,7 +52,7 @@ export function buildGlasses(options, { face, ears, marks, frame }) {
 
   for (const [i, side] of [-1, 1].entries()) {
     const center = new THREE.Vector3(side * cx, y, z);
-    tube(new RimCurve(center, width, height, o.shape === 'rect' ? 5 : 2), 48, true);
+    tube(new RimCurve(center, width, height, o.shape === 'rect' ? 5 : 2), 32, true);
     // Branche : du bord du verre jusqu'au-dessus de l'oreille, sans traverser la tempe
     const ear = ears[i].position;
     const hinge = new THREE.Vector3(side * (cx + width), y + height * 0.3, z);
@@ -63,7 +63,7 @@ export function buildGlasses(options, { face, ears, marks, frame }) {
         temple.p.clone().addScaledVector(temple.n, o.thick + 0.012),
         new THREE.Vector3(ear.x + side * 0.012, ear.y + 0.05, ear.z),
       ]),
-      16,
+      10,
     );
   }
   // Pont, légèrement arqué

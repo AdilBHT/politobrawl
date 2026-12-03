@@ -153,6 +153,15 @@ export function createMenus({
     onResume();
   }
 
+  // Remplace la pastille de couleur d'une carte par une image
+  function setCardImage(card, image) {
+    const swatch = card.querySelector('.swatch');
+    swatch.style.backgroundImage = `url("${image}")`;
+    swatch.style.backgroundSize = 'cover';
+    swatch.style.backgroundPosition = 'center';
+    swatch.classList.add('portrait');
+  }
+
   // --- Cartes générées : combattants et arènes ---
   function makeCard(container, { id, title, subtitle, color, image, onPick, onFocus }) {
     const b = document.createElement('button');
@@ -162,12 +171,7 @@ export function createMenus({
     b.innerHTML = `<span class="swatch"></span><b></b><small></small>`;
     const swatch = b.querySelector('.swatch');
     swatch.style.background = color;
-    if (image) {
-      swatch.style.backgroundImage = `url("${image}")`;
-      swatch.style.backgroundSize = 'cover';
-      swatch.style.backgroundPosition = 'center';
-      swatch.classList.add('portrait');
-    }
+    if (image) setCardImage(b, image);
     b.querySelector('b').textContent = title;
     b.querySelector('small').textContent = subtitle;
     b.addEventListener('click', () => {
@@ -566,6 +570,11 @@ export function createMenus({
   show('title', { remember: false });
 
   return {
+    // Un portrait vient d'être prêt (ils arrivent un par un après l'ouverture du menu)
+    setPortrait(id, image) {
+      const card = charCards.querySelector(`.card[data-id="${id}"]`);
+      if (card) setCardImage(card, image);
+    },
     // Fin d'un match du tournoi : on met le tableau à jour.
     tournamentMatchOver(playerWon) {
       recordResult(tour, playerWon);

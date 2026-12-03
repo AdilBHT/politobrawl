@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ARENA_HALF_SIZE } from '../game/arena.js';
 import { getArena } from './arenas.js';
+import { setPaperDetail } from './papier.js';
 import { TV_YAW, bearingTo, shoulderPose, turnYaw } from './cameraMath.js';
 
 const CAMERA_OFFSET = new THREE.Vector3(0, 5.4, 11.2); // caméra télé : de côté, assez basse
@@ -99,6 +100,7 @@ export function createScene(container) {
     const ratio = { haute: Math.min(dpr, 2), moyenne: Math.min(dpr, 1.5), basse: 1 }[level] ?? Math.min(dpr, 2);
     renderer.setPixelRatio(ratio);
     sun.castShadow = level !== 'basse';
+    setPaperDetail(level !== 'basse'); // papier mâché simplifié en qualité basse
     const size = level === 'haute' ? 2048 : 1024;
     if (sun.shadow.mapSize.x !== size) {
       sun.shadow.mapSize.set(size, size);

@@ -347,7 +347,9 @@ function buildToonBody(look, mats) {
   return { root, hips, torso, neck, arms, legs, phone, hipY: HIP_Y, legY: HIP_Y - 0.04, headScale: 1 };
 }
 
-export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style = 'toon', exaggeration = 1 } = {}) {
+const guardSpotsOf = new WeakMap(); // apparence -> place des poings en garde
+
+export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style = 'toon', exaggeration = 1, still = false } = {}) {
   buildingStyle = style;
   const papier = style === 'papier';
   const suitColor = new THREE.Color(look.suit).offsetHSL(0, 0, suitShift);
@@ -429,7 +431,17 @@ export function buildFigure(look, { badgeColor = 0xffffff, suitShift = 0, style 
     motion: carnival ? createMotion(look.body) : null,
   };
   for (const l of legs) l.hipX = l.hip.position.x; // place normale (une esquive les décale)
-  fig.guardSpots = findGuardSpots(fig); // où mettre les poings en garde
+  // Où mettre les poings en garde (inutile pour une simple photo : `still`)
+  // et gardée en mémoire : ce calcul est long, et ne dépend que de l'apparence.
+  if (!still) {
+    const key = `${style} ${exaggeration}`;
+    const known = guardSpotsOf.get(look);
+    if (known?.key === key) fig.guardSpots = known.spots;
+    else {
+      fig.guardSpots = findGuardSpots(fig);
+      guardSpotsOf.set(look, { key, spots: fig.guardSpots });
+    }
+  }
   return fig;
 }
 

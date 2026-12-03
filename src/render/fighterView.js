@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { DOWN_FRAMES } from '../fighters/fighter.js';
 import { HOLD } from '../fighters/moves.js';
-import { buildFigure, poseFigure } from './figure.js';
+import { poseFigure } from './figure.js';
+import { buildGameFigure } from './gameFigure.js';
 import { createPoseSmoother } from './fightPoses.js';
 
 // Avancement d'un coup, de 0 (au repos) à 1 (bras / jambe tendu).
@@ -51,7 +52,6 @@ export function createFighterView(scene) {
     star.position.set(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45);
     stars.add(star);
   }
-  stars.position.y = 2.25;
   root.add(stars);
 
   // Flash du selfie (disque blanc devant le perso)
@@ -82,7 +82,6 @@ export function createFighterView(scene) {
     blending: THREE.AdditiveBlending,
   });
   const aura = new THREE.Mesh(new THREE.CapsuleGeometry(0.75, 1.1, 6, 16), auraMat);
-  aura.position.y = 1.05;
   aura.visible = false;
   root.add(aura);
 
@@ -130,7 +129,10 @@ export function createFighterView(scene) {
         body.remove(fig.root);
         disposeTree(fig.root);
       }
-      fig = buildFigure(char.look, { badgeColor: char.color, suitShift });
+      fig = buildGameFigure(char, { suitShift });
+      // Étoiles au-dessus des cheveux, aura à la taille du perso
+      stars.position.y = fig.height + 0.2;
+      aura.position.y = fig.height * 0.5;
       body.add(fig.root);
       smoothPose = createPoseSmoother(fig);
       flashMats = [fig.mats.skin, fig.mats.skinPainted, fig.mats.suit, fig.mats.shirt, fig.mats.hair, fig.mats.hairSculpt].filter(Boolean);
@@ -198,8 +200,9 @@ export function createFighterView(scene) {
         lying = Math.min(1, f.stateFrame / 10);
         if (f.state === 'knockdown') lying *= Math.min(1, (DOWN_FRAMES - f.downTimer) / 12);
       }
-      body.rotation.x = lean * (1 - lying) - (Math.PI / 2) * lying;
-      body.position.y = 0.35 * lying; // pour ne pas s'enfoncer dans le sol
+      const { tilt, lift } = fig?.lying ?? { tilt: 0, lift: 0 };
+      body.rotation.x = lean * (1 - lying) - (Math.PI / 2 - tilt) * lying;
+      body.position.y = lift * lying; // pour ne pas s'enfoncer dans le sol
       body.rotation.z = f.dizzy ? Math.sin((now / 1000) * 9) * 0.1 : 0;
 
       // Pose de la figurine (bras, jambes, visage)
@@ -244,7 +247,7 @@ export function createFighterView(scene) {
 
       // Aura dorée : préparation d'un super (invincible)
       aura.visible = !!(attacking && move.invulnStartup && f.stateFrame <= move.startup);
-      if (aura.visible) aura.scale.setScalar(1 + 0.08 * Math.sin(f.stateFrame * 0.8));
+      if (aura.visible) aura.scale.setScalar(((fig?.height ?? 2.1) / 2.1) * (1 + 0.08 * Math.sin(f.stateFrame * 0.8)));
 
       // Étoiles quand il est étourdi
       stars.visible = f.dizzy;

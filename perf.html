@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test de fluidité</title>
+    <style>
+      body { margin: 0; padding: 12px; background: #1d1424; color: #fff4e0; font: 15px/1.45 system-ui, sans-serif; }
+      h1 { font-size: 19px; margin: 0 0 4px; }
+      h1 span { color: #ffcf3f; }
+      p { margin: 4px 0 10px; color: #c9b8c9; }
+      .scroll { overflow-x: auto; }
+      table { border-collapse: collapse; width: 100%; min-width: 420px; }
+      th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #4a3a52; font-variant-numeric: tabular-nums; }
+      th:first-child, td:first-child { text-align: left; }
+      th { color: #ffcf3f; font-size: 13px; }
+      canvas { display: block; width: 100%; max-width: 480px; margin-top: 12px; border-radius: 10px; }
+    </style>
+  </head>
+  <body>
+    <h1>Test de <span>fluidité</span></h1>
+    <p id="status">Mesure en cours (quelques secondes, ne change pas d'onglet)…</p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Figurines</th><th>Triangles (une)</th><th>Dessins (deux)</th><th>Construction (une)</th><th>Image</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p>« Image » = temps pour dessiner deux persos en gros plan (le pire cas). Pour un jeu fluide, tout doit tenir en moins de 16 ms, décor compris.</p>
+    <div id="view"></div>
+    <script type="module" src="/src/dev/perf.js"></script>
+  </body>
+</html>

@@ -163,6 +163,30 @@ export function headSurface(d, f, out = new THREE.Vector3()) {
   return out;
 }
 
+// Même éclairage des deux côtés de la couture du maillage (première et dernière
+// colonne au même endroit), sinon un trait vertical apparaît.
+export function weldSeam(geo, columns, rows) {
+  const nor = geo.attributes.normal;
+  const n = new THREE.Vector3();
+  for (let r = 0; r <= rows; r++) {
+    const i0 = r * (columns + 1);
+    const i1 = i0 + columns;
+    n.set(nor.getX(i0) + nor.getX(i1), nor.getY(i0) + nor.getY(i1), nor.getZ(i0) + nor.getZ(i1));
+    if (n.lengthSq() < 1e-9) continue; // point qui ne sert à aucun triangle
+    n.normalize();
+    nor.setXYZ(i0, n.x, n.y, n.z);
+    nor.setXYZ(i1, n.x, n.y, n.z);
+  }
+}
+
+// Colonnes du maillage de la tête : 2 fois plus serrées sur le visage (nez, bouche)
+// que derrière le crâne, qui est lisse et caché par les cheveux. La couture est derrière.
+const FACE_FOCUS = 0.5;
+function columnAngle(column, columns) {
+  const s = (column / columns) * 2 - 1; // -1 et 1 = derrière, 0 = devant
+  return Math.PI * (s * (1 - FACE_FOCUS) + s ** 3 * FACE_FOCUS);
+}
+
 // Direction unitaire qui « vise » un point du visage vu de face (x, y).
 export function faceDir(x, y) {
   const z = Math.sqrt(Math.max(0.05, 1 - x * x - y * y));
@@ -202,7 +226,7 @@ function lidGeometry(r, level, maxTheta) {
   const key = `${r.toFixed(4)}:${level}:${maxTheta}`;
   if (!lidCache.has(key)) {
     const theta = Math.PI * (0.18 + (maxTheta - 0.18) * (level / (LID_LEVELS - 1)));
-    const g = new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, theta);
+    const g = new THREE.SphereGeometry(r, 14, 7, 0, Math.PI * 2, 0, theta);
     g.dispose = () => {}; // partagée : on ne la libère jamais
     lidCache.set(key, g);
   }
@@ -218,7 +242,7 @@ function makeLid(r, mat, maxTheta) {
 
 // Construit la tête : renvoie le groupe et les pièces du visage animées.
 // mats : { skin, skinPainted, white, pupil, dark, hair }
-export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 110, eyeColor = 0x3b2a1e, lines = null, brows = null } = {}) {
+export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 72, eyeColor = 0x3b2a1e, lines = null, brows = null } = {}) {
   const f = exaggerate(faceIn, exaggeration);
   const head = new THREE.Group();
   const L = faceLayout(f);
@@ -245,14 +269,17 @@ export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 1
   const frame = (x, y) => surfaceFrame(faceDir(x, y), f);
 
   // --- La peau : une boule déformée ---
-  const geo = new THREE.SphereGeometry(1, segments, Math.round(segments * 0.75));
+  const rows = Math.round(segments * 0.8);
+  const geo = new THREE.SphereGeometry(1, segments, rows);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const outline = new Float32Array(pos.count);
   const d = new THREE.Vector3();
   const p = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
-    d.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
+    const around = columnAngle(i % (segments + 1), segments);
+    const down = (Math.floor(i / (segments + 1)) / rows) * Math.PI;
+    d.set(Math.sin(around) * Math.sin(down), Math.cos(down), Math.cos(around) * Math.sin(down));
     headSurface(d, f, p);
     pos.setXYZ(i, p.x, p.y, p.z);
     // Contour presque nul autour du nez : sinon, de trois quarts, un gros trait noir
@@ -271,6 +298,7 @@ export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 1
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
+  weldSeam(geo, segments, rows);
   const skin = new THREE.Mesh(geo, mats.skinPainted);
   skin.castShadow = true;
   addNormalOutline(skin, outline);
@@ -280,7 +308,7 @@ export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 1
   const ears = [];
   for (const side of [-1, 1]) {
     const size = 1 + f.ears * 0.3;
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.08 * size, 14, 10), mats.skin);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.08 * size, 10, 8), mats.skin);
     ear.scale.set(0.45, 1.05, 0.75);
     const ed = new THREE.Vector3(side, 0.0, -0.08).normalize();
     const ep = headSurface(ed, f);
@@ -303,19 +331,19 @@ export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 1
     socket.rotateZ(side * f.eyeTilt * 0.12);
     socket.scale.set(1.22, 1, 1); // œil en amande, plus large que haut
     head.add(socket);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 20, 14), mats.white);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 14, 10), mats.white);
     socket.add(eye);
     const iris = new THREE.Group();
     iris.position.z = eyeR * 0.9;
     eye.add(iris);
-    const irisDisc = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.46, 16, 10), irisMat);
+    const irisDisc = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.46, 12, 6), irisMat);
     irisDisc.scale.set(0.82, 1, 0.32);
     iris.add(irisDisc);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.2, 12, 8), mats.pupil);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.2, 8, 6), mats.pupil);
     pupil.scale.set(0.82, 1, 0.4);
     pupil.position.z = eyeR * 0.07;
     iris.add(pupil);
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.075, 8, 6), catchMat);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.075, 6, 4), catchMat);
     glint.position.set(eyeR * 0.22, eyeR * 0.3, eyeR * 1.02);
     socket.add(glint);
     // Paupières (couleur peau) : celle du haut descend, celle du bas remonte
@@ -363,7 +391,7 @@ export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 1
   const mw = 0.075 * (1 + f.mouthWidth * 0.22); // demi-largeur
   const lipT = 0.013 * (1 + f.lips * 0.45); // épaisseur des lèvres
   const ellipsoid = (rx, ry, rz, mat) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mat);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), mat);
     m.scale.set(rx, ry, rz);
     return m;
   };
@@ -373,7 +401,7 @@ export function buildCarnivalHead(faceIn, mats, { exaggeration = 1, segments = 1
   upperLip.position.y = lipT * 0.55;
   const lowerLip = ellipsoid(mw * 0.86, lipT, 0.022, lipMat);
   lowerLip.position.y = -lipT * 0.75;
-  const seam = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, mw * 1.9, 3, 6, 12), mats.dark);
+  const seam = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, mw * 1.9, 2, 4, 8), mats.dark);
   seam.rotation.z = Math.PI / 2;
   seam.position.z = 0.016;
   mouthLine.add(upperLip, lowerLip, seam);

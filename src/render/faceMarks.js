@@ -27,7 +27,7 @@ function createStrokes() {
     // Trait en relief, effilé, qui suit la peau.
     //   path(t) → [x, y] en coordonnées de visage, t de 0 à 1
     //   width / height : demi-largeur et hauteur (m) ; profile(t) : épaisseur relative
-    add(frame, path, { width, height, profile = (t) => Math.sin(Math.PI * t) ** 0.6, steps = 14, sides = 6, lift = 0 }) {
+    add(frame, path, { width, height, profile = (t) => Math.sin(Math.PI * t) ** 0.6, steps = 9, sides = 4, lift = 0 }) {
       const start = positions.length / 3;
       const pts = [];
       for (let i = 0; i <= steps; i++) pts.push(frame(...path(i / steps)));
@@ -184,7 +184,7 @@ export function buildWrinkles(linesIn, exaggeration, frame, g, { lineMat, skinMa
       s.add(frame, (t) => {
         const x = lerp(-half, half, t);
         return [x, y0 - 0.02 * (x / half) ** 2 + 0.007 * Math.sin(x * 16 + i * 2)];
-      }, { width: w(v * 0.8), height: 0.0035, steps: 22 });
+      }, { width: w(v * 0.8), height: 0.0035, steps: 14 });
     }
   });
   const frown = build(lines.frown, (s, v) => {
@@ -239,8 +239,8 @@ export function buildBrowGeometry(browsIn, side, frame, g, { angle = 0, dy = 0 }
     width: 0.0155 * b.thick,
     height: 0.011 + 0.003 * b.thick,
     profile: (u) => (0.35 + 0.65 * smooth(0, 0.18, u)) * (1 - b.taper * smooth(0.45, 1, u)) * (1 - smooth(0.96, 1, u) * 0.7),
-    steps: 18,
-    sides: 8,
+    steps: 12,
+    sides: 6,
     lift: 0.004,
   });
   // Mèches qui dépassent (sourcils broussailleux)
@@ -254,8 +254,8 @@ export function buildBrowGeometry(browsIn, side, frame, g, { angle = 0, dy = 0 }
       width: 0.0085 * b.thick,
       height: 0.009,
       profile: (t) => 1 - 0.85 * t,
-      steps: 4,
-      sides: 5,
+      steps: 3,
+      sides: 4,
       lift: 0.005,
     });
   }
