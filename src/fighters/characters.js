@@ -44,6 +44,12 @@ export const CHARACTERS = [
       desc: 'Parade parfaite plus facile à réussir.',
       parryBonus: 5, // frames en plus pour réussir une parade
     },
+    defense: {
+      name: 'Contre-pied',
+      desc: 'Une parade parfaite lui donne aussi un contre.',
+      parryCounter: true,
+      guard: { lead: 0.1, up: -0.03 },
+    },
     special: {
       name: 'En même temps',
       desc: 'Une toupie qui frappe devant ET derrière.',
@@ -102,6 +108,12 @@ export const CHARACTERS = [
     passive: {
       name: 'Inébranlable',
       desc: 'Recule beaucoup moins sous les coups.',
+    },
+    defense: {
+      name: 'Le mur',
+      desc: 'Bloquer lui coûte moins d’endurance : sa garde tient plus longtemps.',
+      blockCost: 0.75,
+      guard: { spread: -0.05, crouch: 0.04, lean: 0.1 },
     },
     special: {
       name: 'Charge frontale',
@@ -164,6 +176,12 @@ export const CHARACTERS = [
       name: 'Tribun',
       desc: 'Sa jauge de super se remplit plus vite.',
       superRate: 1.35,
+    },
+    defense: {
+      name: 'Répartie',
+      desc: 'Chaque esquive réussie recharge un peu son coup spécial.',
+      dodgeSpecial: 0.2,
+      guard: { spread: 0.07, up: -0.06, lean: -0.1 },
     },
     special: {
       name: 'Coup de gueule',
@@ -232,6 +250,12 @@ export const CHARACTERS = [
       desc: 'Son coup spécial se recharge plus vite.',
       specialRate: 1.2,
     },
+    defense: {
+      name: 'Rebond',
+      desc: 'Après une esquive réussie, il peut agir plus vite.',
+      dodgeLock: 2,
+      guard: { lead: 0.06, up: -0.08, lean: -0.06 },
+    },
     special: {
       name: 'Selfie flash',
       desc: 'S’élance et éblouit : l’adversaire est étourdi.',
@@ -294,6 +318,13 @@ export const CHARACTERS = [
       desc: 'Le coup final de ses combos fait plus mal.',
       comboBonus: 1.2,
     },
+    defense: {
+      name: 'Bien préparé',
+      desc: 'Il a plus de temps pour lancer son contre, et ses contres font plus mal.',
+      counterFrames: 20,
+      counterDamage: 1.15,
+      guard: { lead: 0.14, spread: -0.03 },
+    },
     special: {
       name: 'Contre-proposition',
       desc: 'Posture de contre : si on le frappe, il riposte.',
@@ -343,6 +374,12 @@ export const CHARACTERS = [
       name: 'Fermeté',
       desc: 'Reste sonné moins longtemps quand il est touché.',
       hitstunTaken: 0.7,
+    },
+    defense: {
+      name: 'Garde de fer',
+      desc: 'Un coup fort bloqué ne lui enlève pas de vie.',
+      heavyChip: 0,
+      guard: { up: 0.06, crouch: 0.03, lean: 0.06 },
     },
     special: {
       name: 'Tolérance zéro',
@@ -406,6 +443,12 @@ export const CHARACTERS = [
       desc: 'Bloquer remplit beaucoup sa jauge de super, et son spécial se recharge plus vite.',
       blockSuperBonus: 3,
       specialRate: 1.12, // et son spécial se recharge un peu plus vite
+    },
+    defense: {
+      name: 'Second souffle',
+      desc: 'Chaque esquive réussie lui redonne de l’endurance.',
+      dodgeStamina: 12,
+      guard: { spread: 0.05, lean: -0.04 },
     },
     special: {
       name: 'Plaidoyer européen',
@@ -479,6 +522,12 @@ export const CHARACTERS = [
       desc: 'Récupère lentement de la vie quand elle n’est pas touchée.',
       regen: 0.5, // points de vie par seconde (après 2 s sans être touchée)
     },
+    defense: {
+      name: 'Économe',
+      desc: 'Une esquive ratée la fatigue deux fois moins.',
+      dodgeCost: 0.5,
+      guard: { up: -0.04, spread: 0.03, crouch: 0.05 },
+    },
     special: {
       name: 'Pousse verte',
       desc: 'Plante un piège au sol : l’adversaire qui marche dessus est étourdi.',
@@ -550,9 +599,27 @@ const DEFAULT_PASSIVE = {
   blockSuperBonus: 1, // jauge super gagnée en bloquant
   regen: 0, // points de vie récupérés par seconde
 };
+// Style de défense : toujours un BONUS. Le temps pour esquiver est le même pour tout le
+// monde, et aucun perso ne se défend moins bien que ces valeurs.
+const DEFAULT_DEFENSE = {
+  parryCounter: false, // une parade parfaite donne un contre
+  blockCost: 1, // endurance dépensée en bloquant
+  heavyChip: 1, // part de vie perdue en bloquant un coup fort
+  dodgeCost: 1, // endurance dépensée par une esquive (remboursée si elle réussit)
+  dodgeLock: 5, // frames avant de pouvoir agir après une esquive réussie
+  dodgeStamina: 0, // endurance gagnée en esquivant
+  dodgeSpecial: 0, // part de la jauge du spécial gagnée en esquivant
+  counterFrames: 0, // frames en plus pour lancer un contre
+  counterDamage: 1, // dégâts des contres
+};
+// Position de garde (affichage seulement), en mètres : spread = poings plus écartés,
+// up = plus haut, lead = le poing gauche plus en avant, crouch = plus accroupi ;
+// lean = buste penché (en radians, + = vers l'avant).
+const DEFAULT_GUARD = { spread: 0, up: 0, lead: 0, crouch: 0, lean: 0 };
 for (const c of CHARACTERS) {
   c.stats = { ...DEFAULT_STATS, ...c.stats };
   c.passive = { ...DEFAULT_PASSIVE, ...c.passive };
+  c.defense = { ...DEFAULT_DEFENSE, ...c.defense, guard: { ...DEFAULT_GUARD, ...c.defense?.guard } };
 }
 
 // Visages des caricatures, dans faces.json : réglages du visage (0 = visage moyen)

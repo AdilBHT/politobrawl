@@ -202,6 +202,7 @@ export function createMenus({
         <div><span class="tag">Spécial</span> <b class="sp-name"></b> — <span class="sp-desc"></span></div>
         <div><span class="tag">Super</span> <b class="su-name"></b> — <span class="su-desc"></span></div>
         <div><span class="tag">Passif</span> <b class="pa-name"></b> — <span class="pa-desc"></span></div>
+        <div><span class="tag">Défense</span> <b class="de-name"></b> — <span class="de-desc"></span></div>
       </div>`;
     // Textes insérés avec textContent (jamais de HTML venant des données)
     charInfo.querySelector('.who b').textContent = c.fullName;
@@ -213,6 +214,8 @@ export function createMenus({
     charInfo.querySelector('.su-desc').textContent = c.super.desc;
     charInfo.querySelector('.pa-name').textContent = c.passive.name;
     charInfo.querySelector('.pa-desc').textContent = c.passive.desc;
+    charInfo.querySelector('.de-name').textContent = c.defense.name;
+    charInfo.querySelector('.de-desc').textContent = c.defense.desc;
   }
 
   const charCards = document.getElementById('character-cards');

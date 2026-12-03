@@ -420,7 +420,7 @@ function announce(event, attackerSide) {
     return;
   }
 
-  if (event.type === 'parry') hud.callout(defenderSide, 'PARADE !');
+  if (event.type === 'parry') hud.callout(defenderSide, event.counter ? 'PARADE ! À TOI !' : 'PARADE !');
   else if (event.type === 'guardbreak') hud.callout(attackerSide, 'GARDE CASSÉE !');
   else if (event.counterHit) hud.callout(attackerSide, 'CONTRE !');
   else if (event.combo >= 2) hud.callout(attackerSide, `${event.combo} COUPS${event.combo >= 3 ? ' !' : ''}`);

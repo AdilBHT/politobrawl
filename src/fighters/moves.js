@@ -129,7 +129,6 @@ export const DODGE = {
   perfect: 12, // coup évité moins de 12 frames (0,2 s) après l'appui = esquive parfaite
   total: 44, // durée totale : après la protection, on est à découvert
   steer: 6, // on peut encore donner la direction juste après l'appui (frames)
-  successLock: 5, // esquive réussie : on peut réagir après 5 frames
   moveFrames: 9, // petit déplacement au début de l'esquive
   sideSpeed: 3.2, // (m/s)
   backSpeed: 3.2,
@@ -221,10 +220,10 @@ export const METERS = {
 };
 
 // Ce que coûte de bloquer ce coup (une rafale partage ce prix entre ses coups).
-export function blockCost(move) {
-  if (move.isNormal) return STAMINA.blockQuick;
-  if (move.isHeavy) return STAMINA.blockHeavy;
-  return STAMINA.blockOther / (move.hits ?? 1);
+// f = celui qui bloque (son style de défense peut réduire le prix).
+export function blockCost(move, f) {
+  const cost = move.isNormal ? STAMINA.blockQuick : move.isHeavy ? STAMINA.blockHeavy : STAMINA.blockOther / (move.hits ?? 1);
+  return cost * f.char.defense.blockCost;
 }
 
 // Combien de frames une esquive protège contre ce coup.

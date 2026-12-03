@@ -1415,6 +1415,216 @@ test('en ligne : le geste et la jambe voyagent, et une photo incomplète ne cass
     assert.ok(M.KICK_STYLES.kick.includes(copy.attack.style) && Math.abs(copy.attack.leg) === 1);
   }
 });
+console.log('Styles de défense');
+const PLAIN = { ...getCharacter('macron').defense, parryCounter: false };
+// Même perso, avec le style de défense demandé (et rien d'autre de différent)
+const withDefense = (extra) => ({ ...getCharacter('macron'), defense: { ...PLAIN, ...extra } });
+// L'adversaire (a) donne un coup fort, la cible (b) esquive, bloque, ou ne fait rien.
+function heavyAgainst(char, defend, setup = () => {}) {
+  const w = arena();
+  w.b.char = char;
+  setup(w);
+  for (let i = 0; i < 120 && !w.events.length; i++) {
+    const frame = w.a.attack?.move.isHeavy ? w.a.stateFrame : 0;
+    w.step(i < 16 ? press('punch', i) : NONE, defend(frame, w, i));
+  }
+  return w;
+}
+const dodging = (frame, w) => {
+  if (w.a.attack?.move.isHeavy) w.a.attack.arm = 1;
+  return { moveX: 0, moveZ: 0, dodgePressed: frame === 14 };
+};
+const guarding = () => ({ ...NONE, guardHeld: true });
+
+test('chaque perso a son style, expliqué, différent, et jamais moins bon que la normale', () => {
+  const seen = new Set();
+  for (const c of CHARACTERS) {
+    const d = c.defense;
+    assert.ok(d.name && d.desc.length > 10, `${c.id} : pas d'explication`);
+    seen.add(d.name);
+    assert.ok(d.blockCost <= 1 && d.heavyChip <= 1 && d.dodgeCost <= 1 && d.dodgeLock <= 5, c.id);
+    assert.ok(d.dodgeStamina >= 0 && d.dodgeSpecial >= 0 && d.counterFrames >= 0 && d.counterDamage >= 1, c.id);
+    const bonus =
+      d.parryCounter || d.blockCost < 1 || d.heavyChip < 1 || d.dodgeCost < 1 || d.dodgeLock < 5 ||
+      d.dodgeStamina > 0 || d.dodgeSpecial > 0 || d.counterFrames > 0;
+    assert.ok(bonus, `${c.id} : aucun bonus`);
+  }
+  assert.equal(seen.size, CHARACTERS.length);
+});
+test('règle d’or : le temps pour esquiver est exactement le même pour les 8 persos', () => {
+  for (const key of ['punch', 'kick']) {
+    const windows = CHARACTERS.map((char) => {
+      const good = [];
+      for (let at = 1; at <= 40; at++) {
+        const w = arena();
+        w.b.char = char;
+        for (let i = 0; i < 120 && !w.events.length; i++) {
+          w.step(i < 16 ? press(key, i) : NONE, { moveX: 0, moveZ: 0, dodgePressed: i === at });
+        }
+        if (w.events[0]?.type === 'dodge') good.push(at);
+      }
+      return good.join(',');
+    });
+    assert.ok(windows[0].length > 20);
+    assert.equal(new Set(windows).size, 1, `${key} : ${CHARACTERS.map((c, i) => `${c.id} ${windows[i]}`).join(' | ')}`);
+  }
+});
+test('Contre-pied (Macron) : une parade parfaite donne un contre, pour lui seulement', () => {
+  for (const [extra, expected] of [[{ parryCounter: true }, true], [{}, false]]) {
+    const w = arena({ gap: 1.1 });
+    w.b.char = withDefense(extra);
+    for (let i = 0; i < 30 && !w.events.length; i++) {
+      const guard = w.a.state === 'attack' && w.a.stateFrame >= 4;
+      w.step({ ...NONE, punchPressed: i === 0 }, { ...NONE, guardHeld: guard });
+    }
+    assert.equal(w.events[0]?.type, 'parry');
+    assert.equal(w.b.counterTimer > 0, expected);
+    assert.equal(!!w.events[0].counter, expected);
+  }
+});
+test('Le mur (Le Pen) : bloquer coûte moins ; Garde de fer (Retailleau) : pas de vie perdue', () => {
+  const cost = (extra) => M.STAMINA.max - heavyAgainst(withDefense(extra), guarding).b.stamina;
+  assert.ok(Math.abs(cost({}) - M.STAMINA.blockHeavy) < 1e-6);
+  assert.ok(Math.abs(cost({ blockCost: 0.75 }) - M.STAMINA.blockHeavy * 0.75) < 1e-6);
+  assert.ok(heavyAgainst(withDefense({}), guarding).b.health < 100);
+  assert.equal(heavyAgainst(withDefense({ heavyChip: 0 }), guarding).b.health, 100);
+});
+test('Répartie (Mélenchon) et Second souffle (Glucksmann) : esquiver recharge le spécial ou l’endurance', () => {
+  const start = (w) => {
+    w.b.stamina = 50;
+    w.b.staminaDelay = 999;
+    w.b.special = 0;
+  };
+  const plain = heavyAgainst(withDefense({}), dodging, start).b;
+  const special = heavyAgainst(withDefense({ dodgeSpecial: 0.2 }), dodging, start).b;
+  const breath = heavyAgainst(withDefense({ dodgeStamina: 12 }), dodging, start).b;
+  assert.equal(plain.dodge?.success ?? true, true);
+  assert.ok(Math.abs(special.special - plain.special - 0.2) < 1e-6, `${special.special} ${plain.special}`);
+  assert.ok(Math.abs(breath.stamina - plain.stamina - 12) < 1e-6, `${breath.stamina} ${plain.stamina}`);
+});
+test('Économe (Tondelier) : une esquive ratée coûte moitié moins ; réussie, elle reste gratuite', () => {
+  const missed = (extra) => {
+    const w = arena({ gap: 6 });
+    w.b.char = withDefense(extra);
+    w.step(NONE, { ...NONE, dodgePressed: true });
+    w.step();
+    return M.STAMINA.max - w.b.stamina;
+  };
+  assert.ok(Math.abs(missed({}) - M.STAMINA.dodge) < 1e-6);
+  assert.ok(Math.abs(missed({ dodgeCost: 0.5 }) - M.STAMINA.dodge / 2) < 1e-6);
+  const w = heavyAgainst(withDefense({ dodgeCost: 0.5 }), dodging, (x) => {
+    x.b.stamina = 60;
+    x.b.staminaDelay = 999;
+  });
+  assert.equal(w.events[0].type, 'dodge');
+  assert.ok(Math.abs(w.b.stamina - 60) < 1e-6, `${w.b.stamina}`);
+});
+test('Rebond (Bardella) : il peut agir plus vite après une esquive réussie', () => {
+  const lock = (extra) => {
+    const w = heavyAgainst(withDefense(extra), dodging);
+    assert.equal(w.events[0].type, 'dodge');
+    let n = 0;
+    while (w.b.state === 'dodge' && n < 60) {
+      w.step();
+      n++;
+    }
+    return n;
+  };
+  assert.equal(lock({}) - lock({ dodgeLock: 2 }), 3);
+});
+test('Bien préparé (Attal) : plus de temps pour contrer, et des contres plus forts', () => {
+  const counterAfter = (extra) => {
+    const w = heavyAgainst(withDefense(extra), (frame, x) => {
+      if (x.a.attack?.move.isHeavy) x.a.attack.arm = 1;
+      // à droite de l'adversaire vu de la cible : côté extérieur du bras gauche (1)
+      const left = { x: Math.cos(x.b.facing), z: -Math.sin(x.b.facing) };
+      return { moveX: -left.x, moveZ: -left.z, dodgePressed: frame === 14 };
+    });
+    assert.ok(w.events[0].counter, JSON.stringify(w.events[0]));
+    const time = w.b.counterTimer;
+    const before = w.a.health;
+    for (let i = 0; i < 40 && w.a.health === before; i++) w.step(NONE, { ...NONE, punchPressed: i === 0 });
+    return { time, damage: before - w.a.health };
+  };
+  const plain = counterAfter({});
+  const ready = counterAfter({ counterFrames: 20, counterDamage: 1.15 });
+  assert.equal(ready.time - plain.time, 20);
+  assert.ok(ready.damage > plain.damage && plain.damage > 0, `${ready.damage} ${plain.damage}`);
+});
+test('la garde de chaque perso est différente, et les poings restent devant le visage', () => {
+  const spots = CHARACTERS.map((char) => {
+    const scene = new THREE.Scene();
+    const w = arena({ gap: 6 });
+    w.a.char = char;
+    const view = V.createFighterView(scene);
+    view.setCharacter(char);
+    const realNow = performance.now;
+    let clock = 1000;
+    performance.now = () => clock;
+    try {
+      for (let i = 0; i < 40; i++) {
+        w.step({ ...NONE, guardHeld: true });
+        clock += 1000 / 60;
+        view.update(w.a, 1);
+      }
+    } finally {
+      performance.now = realNow;
+    }
+    scene.updateMatrixWorld(true);
+    const fig = view.figure;
+    const head = fig.head.getWorldPosition(new THREE.Vector3());
+    const hands = fig.arms.map((a) => a.hand.getWorldPosition(new THREE.Vector3()));
+    const fx = Math.sin(w.a.facing);
+    const fz = Math.cos(w.a.facing);
+    for (const h of hands) {
+      const ahead = (h.x - head.x) * fx + (h.z - head.z) * fz;
+      assert.ok(ahead > 0.2, `${char.id} : poing à ${ahead.toFixed(2)} m devant la tête`);
+      assert.ok(Math.abs(h.y - head.y) < 0.45, `${char.id} : poing à ${(h.y - head.y).toFixed(2)} m de la tête en hauteur`);
+    }
+    return hands.map((h) => `${h.x.toFixed(2)} ${h.y.toFixed(2)} ${h.z.toFixed(2)}`).join(' / ');
+  });
+  assert.equal(new Set(spots).size, CHARACTERS.length);
+});
+
+console.log('Ordi plus malin');
+test('il ne « tient bon » et n’apprend que chez le Député (un peu) et le Président (plus)', () => {
+  const { easy, medium, hard } = DIFFICULTIES;
+  assert.deepEqual([easy.stand, easy.learn], [0, 0]);
+  for (const key of ['stand', 'learn']) assert.ok(medium[key] > 0 && medium[key] < hard[key] && hard[key] < 0.5, key);
+});
+test('il pare plus souvent quelqu’un qui commence toujours par des coups rapides', () => {
+  // Part des premiers coups rapides parés ou bloqués, au début puis après 12 premiers coups identiques.
+  const saved = { ...DIFFICULTIES.hard };
+  Object.assign(DIFFICULTIES.hard, { parry: 0, learn: 1, guard: 0, aggression: 0, slip: 0, stand: 0, sloppy: 0, useSpecial: 0, useSuper: 0 });
+  try {
+    let early = 0;
+    let late = 0;
+    const N = 60;
+    for (let k = 0; k < N; k++) {
+      const bot = createBot('hard');
+      const w = arena({ gap: 1.1 });
+      for (let n = 0; n < 16; n++) {
+        Object.assign(w.a, { stamina: M.STAMINA.max, exhausted: false, flurry: 0, health: 100, state: 'free', attack: null, stateFrame: 0 });
+        Object.assign(w.b, { stamina: M.STAMINA.max, health: 100, state: 'free', attack: null, stateFrame: 0, invuln: 0, hitstunFrames: 0, dizzy: false, blockstun: 0 });
+        Object.assign(w.a.pos, { x: -0.55, y: 0, z: 0 });
+        Object.assign(w.b.pos, { x: 0.55, y: 0, z: 0 });
+        w.events.length = 0;
+        for (let i = 0; i < 40; i++) {
+          const before = w.events.length;
+          w.step({ ...NONE, punchPressed: i === 0 }, bot.think(w.b, w.a));
+          if (w.events.length > before) {
+            const guarded = ['parry', 'block'].includes(w.events[before].type);
+            if (guarded && n < 3) early++;
+            if (guarded && n >= 13) late++;
+          }
+        }
+      }
+    }
+    assert.ok(late > early * 1.5 && late > N * 0.5, `au début ${early}, ensuite ${late}`);
+  } finally {
+    Object.assign(DIFFICULTIES.hard, saved);
+  }
+});
 console.log('En ligne');
 test('les commandes passent toutes', () => {
   const inp = { moveX: 1, moveZ: -0.5, jumpHeld: true, jumpPressed: false, punchPressed: true, kickPressed: false, specialPressed: true, superPressed: false, guardHeld: true, punchHeld: true, kickHeld: false, dodgePressed: true };

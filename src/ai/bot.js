@@ -33,6 +33,8 @@ export const DIFFICULTIES = {
     feint: 0, // part de ses coups forts qui sont des feintes (face à quelqu'un qui esquive 1 fois sur 2)
     patience: 0, // face à quelqu'un qui tape sans arrêt : chance de reculer pour le laisser s'épuiser
     rest: 10, // en dessous de cette endurance, il arrête d'attaquer pour souffler
+    stand: 0, // attaqué de près : chance de répondre par des coups rapides au lieu de reculer
+    learn: 0, // face à quelqu'un qui commence toujours par des coups rapides : tente plus de parades
     slipLead: [2, 40], // esquive lancée X frames avant l'impact (trop tôt = ratée)
   },
   medium: {
@@ -43,7 +45,7 @@ export const DIFFICULTIES = {
     idle: [40, 72],
     comboLength: [1, 3],
     guard: 0.35,
-    parry: 0.12,
+    parry: 0.05,
     punish: 0.4,
     sloppy: 0.05,
     dodge: 0.4,
@@ -56,6 +58,8 @@ export const DIFFICULTIES = {
     feint: 0.1,
     patience: 0.3,
     rest: 16,
+    stand: 0.05,
+    learn: 0.05,
     slipLead: [3, 32],
   },
   hard: {
@@ -66,7 +70,7 @@ export const DIFFICULTIES = {
     idle: [16, 38],
     comboLength: [2, 3],
     guard: 0.45,
-    parry: 0.35,
+    parry: 0.05, // (en plus de ce qu'il apprend, voir learn)
     punish: 0.8,
     sloppy: 0,
     dodge: 0.7,
@@ -79,6 +83,8 @@ export const DIFFICULTIES = {
     feint: 0.22,
     patience: 0.6,
     rest: 18,
+    stand: 0.2,
+    learn: 0.1,
     slipLead: [4, 22],
   },
 };
@@ -136,6 +142,21 @@ export function createBot(level = 'medium') {
   let baitFrames = 0; // après une feinte : temps pour punir l'adversaire qui a esquivé
   let resting = false; // il souffle pour récupérer de l'endurance
   let counterSeen = false; // a déjà décidé quoi faire de son contre
+  let quickHabit = 0; // l'adversaire l'ouvre-t-il toujours avec des coups rapides ? (0 à 1)
+  let lastOpener = null; // dernier premier coup reçu, ou dernier coup fort vu (compté une fois)
+
+  // Retient comment l'adversaire attaque. Un coup fort le fait douter : il faut varier !
+  function watchHabits(self, opp) {
+    const attack = opp.state === 'attack' ? opp.attack : null;
+    if (!attack || attack === lastOpener) return;
+    if (attack.move.isHeavy) {
+      lastOpener = attack;
+      quickHabit *= 0.6;
+    } else if (attack.move.isNormal && attack.comboStep === 1 && !attack.counter && attack.hasHit && self.state === 'hitstun') {
+      lastOpener = attack;
+      quickHabit += (1 - quickHabit) * 0.25;
+    }
+  }
 
   function chooseCombo(punishing) {
     const length = punishing ? P.comboLength[1] : randInt(...P.comboLength);
@@ -154,10 +175,12 @@ export function createBot(level = 'medium') {
     plan = { type: 'wait', frames: 10 };
   }
 
-  function startCombo(punishing = false, opponentGuards = false) {
+  function startCombo(punishing = false, opponentGuards = false, pressed = false) {
     // De près, il recule d'abord d'un pas pour armer son coup fort : on le voit
     // venir, et on ne peut pas l'interrompre facilement.
-    if (!punishing && chance(opponentGuards ? Math.max(0.8, P.heavy) : P.heavy)) {
+    // (attaqué de près, reculer sans se protéger offre un combo : il peut riposter)
+    const stand = pressed && chance(P.stand);
+    if (!punishing && !stand && chance(opponentGuards ? Math.max(0.8, P.heavy) : P.heavy)) {
       plan = { type: 'retreat', frames: 14, thenHeavy: true };
       idleTimer = 0;
       return;
@@ -215,7 +238,8 @@ export function createBot(level = 'medium') {
 
     // Il tape sans arrêt : on recule et on le laisse se fatiguer
     if (opp.flurry > STAMINA.flurryFree && !opp.exhausted && dist < 2.6 && chance(P.patience)) {
-      plan = { type: 'retreat', frames: randInt(14, 24) };
+      if (dist < PUNCH_RANGE && chance(P.stand)) startCombo(true);
+      else plan = { type: 'retreat', frames: randInt(14, 24) };
       return;
     }
     // Il est à bout de souffle : c'est le moment d'attaquer
@@ -245,7 +269,7 @@ export function createBot(level = 'medium') {
     // (il attaque plus volontiers un adversaire à bout de souffle)
     const r = Math.random() * (opp.exhausted ? 0.7 : 1);
     if (idleTimer <= 0 && r < P.aggression) {
-      if (dist < PUNCH_RANGE) startCombo(false, opp.state === 'block' && opp.stateFrame > P.reaction);
+      if (dist < PUNCH_RANGE) startCombo(false, opp.state === 'block' && opp.stateFrame > P.reaction, opp.flurry > 0);
       else plan = { type: 'approach', frames: 15, thenAttack: true };
     } else if (r < P.aggression + P.guard) {
       plan = { type: 'guard', frames: randInt(20, 45) };
@@ -269,6 +293,7 @@ export function createBot(level = 'medium') {
       const toOpp = { x: dx / dist, z: dz / dist };
 
       if (idleTimer > 0) idleTimer--;
+      watchHabits(self, opp);
 
       // --- Feinte : il annule parfois son coup fort après s'être élancé ---
       if (self.state === 'attack' && self.attack.move.isHeavy) {
@@ -428,9 +453,10 @@ export function createBot(level = 'medium') {
         const framesBeforeImpact = move.startup - opp.stateFrame;
         const threatening = dist < move.reach + move.radius + 0.9;
         // (un coup fort ne se pare pas : il essaie au moins de le bloquer)
-        if (threatening && framesBeforeImpact >= 0 && combo.length === 0 && chance(move.isHeavy ? P.guard : P.parry)) {
+        if (threatening && framesBeforeImpact >= 0 && combo.length === 0 && chance(move.isHeavy ? P.guard : P.parry + P.learn * quickHabit)) {
           plan = { type: 'guard', frames: randInt(18, 30) };
           combo = [];
+          thinkTimer = plan.frames; // il s'y tient : sinon sa prochaine décision l'annulait avant l'impact
         }
       }
 

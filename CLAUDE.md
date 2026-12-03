@@ -57,6 +57,8 @@ Tous les persos ont les mêmes « emplacements », avec un contenu différent :
 
 Roster actuel (validé avec l'utilisateur), données dans `src/fighters/characters.js` :
 
+(Le style de défense de chaque perso est décrit à l'étape 15, lot 4.)
+
 | Perso | Archétype | Spécial | Super | Passif |
 |---|---|---|---|---|
 | Macron | Le Stratège (équilibré) | « En même temps » : toupie devant + derrière | « 49.3 » : coup imparable | Jupitérien : parade plus facile |
@@ -279,4 +281,24 @@ Chaque étape donne quelque chose de jouable à tester.
         plus sourd), sans effet lumineux.
       - Fissures du papier mâché : après 14d.
       K.O. compté : idée à décider.
-    - Lot 4 : un style de défense par perso, ordi plus malin, équilibrage, mode en ligne.
+    - ✅ **Lot 4, défense et ordi** (validé le 2026-12-03, après le protocole de test 1).
+      - **Un style de défense par perso** (`defense` dans `characters.js`, valeurs normales dans `DEFAULT_DEFENSE`). C'est
+        toujours un **bonus**, sans nouvelle touche, et **le temps pour esquiver est le même pour tous** (garanti par les tests) :
+        Macron « Contre-pied » (une parade parfaite donne un contre) · Le Pen « Le mur » (bloquer coûte 25 % de moins) ·
+        Mélenchon « Répartie » (esquiver recharge 20 % du spécial) · Bardella « Rebond » (agit plus vite après une esquive) ·
+        Attal « Bien préparé » (plus de temps pour contrer, contres +15 %) · Retailleau « Garde de fer » (un coup fort bloqué
+        n'enlève pas de vie) · Glucksmann « Second souffle » (esquiver rend 12 d'endurance) · Tondelier « Économe » (une
+        esquive ratée coûte moitié moins). La position des poings en garde change aussi (`defense.guard`, affichage seulement).
+      - **Ordi** (`bot.js`) : `stand` = attaqué de près, il riposte parfois au lieu de reculer sans se protéger ; `learn` = il
+        pare plus souvent quelqu'un qui commence toujours par des coups rapides (un coup fort le fait douter : il faut varier).
+        Rien de plus pour le Stagiaire, un peu pour le Député, plus pour le Président.
+      - **Bug corrigé** : l'ordi décidait de parer, puis sa décision suivante annulait sa parade avant l'impact (Président : 3 % de
+        parades au lieu de 35 %). Il s'y tient maintenant, donc ses chances de parade ont été **beaucoup baissées** :
+        avec les anciennes, un joueur comme l'utilisateur ne gagnait plus que 4 % des matchs contre le Président.
+      - Essayé puis retiré, car sans effet mesurable : moins de coups forts face à quelqu'un qui les esquive, punir les esquives
+        ratées, rester hors de portée. Surtout, l'ordi se faisait toucher **en reculant à portée, sans se protéger**.
+      - Simulations, avant → après le lot 4 (victoires du joueur simulé) : comme l'utilisateur, Stagiaire 100 → 100 %,
+        Député 83 → 77 %, Président 37 → 26 % ; taper sans arrêt, Député 45 → 41 %, Président 31 → 20 % ; joueur très régulier
+        (esquive et contre), Député 99 → 98 %, Président 94 → 86 %. Persos : 43-56 % de victoires (100 matchs par paire).
+      - À savoir : sur téléphone, la fiche du perso est sous les cartes, et toucher une carte choisit tout de suite le perso.
+        On ne peut donc pas lire chaque fiche avant de choisir (ce n'est pas nouveau).

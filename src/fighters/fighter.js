@@ -259,6 +259,7 @@ function dodgeDirection(f) {
 function startDodge(f, opponent) {
   faceTowards(f, opponent);
   const direction = dodgeDirection(f);
+  const price = STAMINA.dodge * f.char.defense.dodgeCost;
   setState(f, 'dodge');
   f.dodge = {
     ...(direction ?? { kind: 'back', side: 0 }),
@@ -266,11 +267,11 @@ function startDodge(f, opponent) {
     tired: f.dodgeTired > 0,
     success: false,
     successFrame: 0,
-    cost: f.exhausted ? 0 : Math.min(STAMINA.dodge, f.stamina), // rendu si elle réussit
+    cost: f.exhausted ? 0 : Math.min(price, f.stamina), // rendu si elle réussit
     wasExhausted: f.exhausted, // (elle ne doit pas nous laisser à bout de souffle non plus)
   };
   f.dodgeTimer = 0;
-  spendStamina(f, STAMINA.dodge);
+  spendStamina(f, price);
 }
 
 // Le même coup fort, mais plus lent à s'armer (gardé en mémoire pour ne pas le recréer).
@@ -378,7 +379,7 @@ export function updateFighter(f, input, dt, opponent = null) {
       const { success, successFrame } = f.dodge;
       if (success) {
         // Esquive réussie : on peut réagir presque tout de suite
-        if (f.stateFrame - successFrame >= DODGE.successLock) setState(f, 'free');
+        if (f.stateFrame - successFrame >= f.char.defense.dodgeLock) setState(f, 'free');
       } else if (f.stateFrame >= DODGE.total) {
         setState(f, 'free');
         f.dodgeTired = DODGE.tiredFrames;

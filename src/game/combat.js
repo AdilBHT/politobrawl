@@ -107,6 +107,12 @@ export function dodgeCue(defender, attacker) {
   return { left, total: move.startup, open, result };
 }
 
+// Le droit de contre-attaquer, pendant un court instant.
+function giveCounter(f, perfect) {
+  f.counterTimer = COUNTER.frames + f.char.defense.counterFrames;
+  f.counterPerfect = perfect;
+}
+
 // La cible a esquivé ! Dans la bonne direction, elle gagne le droit de contre-attaquer.
 function applyDodge(target, { attacker, move, arm = 0, projectile = false }) {
   const { kind, side, directed, tired } = target.dodge;
@@ -120,13 +126,12 @@ function applyDodge(target, { attacker, move, arm = 0, projectile = false }) {
   target.dodgeTired = 0;
   // Une esquive réussie ne coûte rien (une parfaite redonne même du souffle)
   if (!target.dodge.wasExhausted) target.exhausted = false;
-  gainStamina(target, target.dodge.cost + (perfect ? STAMINA.perfectGain : 0));
+  const { dodgeStamina, dodgeSpecial } = target.char.defense;
+  gainStamina(target, target.dodge.cost + dodgeStamina + (perfect ? STAMINA.perfectGain : 0));
+  target.special = Math.min(1, target.special + dodgeSpecial);
   target.dodge.cost = 0;
   gainSuper(target, DODGE.superGain * (perfect ? 2 : 1));
-  if (counter) {
-    target.counterTimer = COUNTER.frames;
-    target.counterPerfect = perfect;
-  }
+  if (counter) giveCounter(target, perfect);
   if (perfect && attacker.attack) attacker.attack.lag = COUNTER.perfectLag;
   return {
     type: 'dodge',
@@ -266,10 +271,13 @@ function applyHit(target, info) {
       target.guardFlash = 12;
       target.parryFlash = true;
       gainStamina(target, STAMINA.parryGain);
-      return { ...fx, type: 'parry', hitstop: 10, combo: 0 };
+      // (pas contre une onde : l'attaquant est trop loin pour être contré)
+      const counter = target.char.defense.parryCounter && !info.projectile;
+      if (counter) giveCounter(target, false);
+      return { ...fx, type: 'parry', counter, hitstop: 10, combo: 0 };
     }
     // Coup final (ou coup qui casse la garde), ou plus assez d'endurance : la garde cède.
-    const worn = !breaksGuard && blockCost(move) >= target.stamina;
+    const worn = !breaksGuard && blockCost(move, target) >= target.stamina;
     if (breaksGuard || worn) {
       if (worn) spendStamina(target, STAMINA.max);
       const dmg = Math.round(move.damage * GUARD.guardBreakDamage * attacker.char.stats.power);
@@ -279,12 +287,14 @@ function applyHit(target, info) {
       target.hitFlash = 8;
       return { ...fx, type: 'guardbreak', hitstop: 8, combo: comboStep };
     }
-    spendStamina(target, blockCost(move));
+    spendStamina(target, blockCost(move, target));
     // Coup bloqué : juste un petit recul. Un coup fort fait quand même un peu mal.
     if (move.isHeavy) {
       const chip = Math.round(move.damage * GUARD.heavyChip * attacker.char.stats.power * target.char.stats.defense);
-      target.health = Math.max(1, target.health - Math.max(1, chip));
-      target.sinceHit = 0;
+      if (target.char.defense.heavyChip > 0) {
+        target.health = Math.max(1, target.health - Math.max(1, Math.round(chip * target.char.defense.heavyChip)));
+        target.sinceHit = 0;
+      }
     }
     target.blockstun = Math.round(move.hitstun * GUARD.blockstunRatio);
     push(target, dx, dz, move.knockback * GUARD.blockPushback);
@@ -302,7 +312,9 @@ function applyHit(target, info) {
     target.state === 'attack' && move.isNormal && !info.counter &&
     target.stateFrame >= (target.attack.move.toughFrom ?? Infinity) &&
     target.stateFrame <= target.attack.move.startup + target.attack.move.active;
-  const counterDamage = info.counter === 2 ? COUNTER.perfectDamage : info.counter ? COUNTER.damage : 1;
+  const counterDamage = info.counter
+    ? (info.counter === 2 ? COUNTER.perfectDamage : COUNTER.damage) * attacker.char.defense.counterDamage
+    : 1;
   const damage = Math.max(
     1,
     Math.round(

@@ -88,10 +88,12 @@ export function findGuardSpots(fig) {
 }
 
 const GUARD_CHIN = 0.12; // menton rentré
+const NO_STYLE = { spread: 0, up: 0, lead: 0, crouch: 0, lean: 0 };
 
 // Les deux poings devant le visage. knock : 0 à 1, les bras encaissent un coup.
 // up / out : décalage des poings (m), quand la tête change de place par rapport au buste.
-function raiseHands(fig, { knock = 0, parry = false, only = null, up = 0, out = 0 } = {}) {
+// spread / lead : position de garde propre au perso (poings écartés, poing gauche en avant).
+function raiseHands(fig, { knock = 0, parry = false, only = null, up = 0, out = 0, spread = 0, lead = 0 } = {}) {
   for (const arm of fig.arms) {
     if (only !== null && arm.side !== only) continue;
     const spot = fig.guardSpots[arm.side];
@@ -100,7 +102,9 @@ function raiseHands(fig, { knock = 0, parry = false, only = null, up = 0, out = 
       placeHand(arm, spot.x - 0.3 * knock, spot.y + 0.08 * knock, spot.z + 0.12 * knock);
     } else {
       const jitter = knock * 0.03 * arm.side;
-      placeHand(arm, spot.x + jitter, spot.y + up - 0.03 * knock, spot.z + out - (parry ? 0 : 0.05 * knock));
+      const x = spot.x + arm.side * spread + jitter;
+      const z = spot.z + out + (arm.side === 1 ? lead : 0) - (parry ? 0 : 0.05 * knock);
+      placeHand(arm, x, spot.y + up - 0.03 * knock, z);
     }
   }
 }
@@ -146,11 +150,12 @@ export function poseGuard(fig, f) {
   const knock = clamp01((f.guardFlash ?? 0) / 8);
   const parry = knock > 0 && f.parryFlash;
   const low = tiredness(f);
-  crouch(fig, 0.07 + 0.04 * knock + 0.06 * low);
-  fig.torso.rotation.x = parry ? 0.05 : 0.1 + 0.12 * low - 0.28 * knock;
+  const style = f.char?.defense?.guard ?? NO_STYLE;
+  crouch(fig, 0.07 + style.crouch + 0.04 * knock + 0.06 * low);
+  fig.torso.rotation.x = (parry ? 0.05 : 0.1 + 0.12 * low - 0.28 * knock) + style.lean;
   fig.torso.rotation.y = parry ? 0.35 * knock : 0;
   fig.neck.rotation.set(GUARD_CHIN, 0, 0);
-  raiseHands(fig, { knock, parry, up: -0.34 * low }); // fatigué, les mains descendent
+  raiseHands(fig, { knock, parry, up: style.up - 0.34 * low, spread: style.spread, lead: style.lead }); // fatigué, les mains descendent
 }
 
 // --- Esquives --------------------------------------------------------------------

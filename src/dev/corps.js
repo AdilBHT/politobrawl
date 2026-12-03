@@ -32,8 +32,8 @@ const makeFighter = (speed = 0, state = 'free') => ({
   state, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 10, attack: { comboStep: 1, arm: -1 },
   guardFlash: 0, parryFlash: false, dodge: null,
 });
-const pose = (fig, { t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, kick = null, leg = 1, dodge = null, stamina = 100, exhausted = false, react = null }) =>
-  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), attack: { comboStep: 1, arm: -1, style: kick, leg }, dodge, stamina, exhausted, react, reactFrame: 3, stateFrame: frame ?? 10 }, {
+const pose = (fig, { char = null, t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, kick = null, leg = 1, dodge = null, stamina = 100, exhausted = false, react = null }) =>
+  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), char, attack: { comboStep: 1, arm: -1, style: kick, leg }, dodge, stamina, exhausted, react, reactFrame: 3, stateFrame: frame ?? 10 }, {
     attacking: !!anim, anim, ext: 1, activeProgress: 0.5, move: frame !== null ? MOVES[anim] : { startup: -1, teleport: { frame: 0 } }, t, runPhase, celebrate,
   });
 
@@ -103,7 +103,7 @@ function drawSheet() {
       if (row.idle) pose(fig, { t: 0 }); // l'attente commence à t = 0
       // La cadence du perso est compensée : tout le monde est au même moment du pas
       const runPhase = (row.phase ?? 0) / (fig.motion?.gait.cadence ?? 1);
-      pose(fig, { ...row, runPhase });
+      pose(fig, { ...row, runPhase, char: c });
       fig.root.rotation.y = row.turn + fig.turn;
       camera.position.set(0, 0, 8);
       scene.overrideMaterial = row.shadow ? shadowMat : null;
