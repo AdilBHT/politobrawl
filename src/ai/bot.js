@@ -9,6 +9,7 @@
 // puis l'exécute jusqu'à la décision suivante.
 
 import { FEINT, HOLD, STAMINA, dodgeOpensAt } from '../fighters/moves.js';
+import { hazardEscape } from '../game/props.js';
 
 export const DIFFICULTIES = {
   easy: {
@@ -343,13 +344,11 @@ export function createBot(level = 'medium') {
 
       // --- Réflexe : sortir d'un cercle rouge (un objet va tomber) ---
       if (self.state === 'free' && props) {
-        const danger = props.hazards.find((h) => Math.hypot(h.x - self.pos.x, h.z - self.pos.z) < h.radius + 0.7);
-        if (danger && chance(0.4 + P.dodge * 0.6)) {
-          let ax = self.pos.x - danger.x;
-          let az = self.pos.z - danger.z;
-          const len = Math.hypot(ax, az) || 1;
-          input.moveX = ax / len;
-          input.moveZ = az / len;
+        // (cercle : on s'en éloigne ; bande du taureau : on sort sur le côté)
+        const away = props.hazards.map((h) => hazardEscape(h, self.pos.x, self.pos.z)).find(Boolean);
+        if (away && chance(0.4 + P.dodge * 0.6)) {
+          input.moveX = away.x;
+          input.moveZ = away.z;
           return input;
         }
       }

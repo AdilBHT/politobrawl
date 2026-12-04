@@ -41,6 +41,10 @@ export function createScene(container) {
   // --- Arène ---
   let arenaGroup = null;
   let arenaId = null;
+  let decor = null; // réglages de l'arène (dont son animation)
+  let excitement = 0; // agitation de la foule (0 à 1), monte avec les gros coups
+  let decorTime = 0;
+  const focus = { x: 0, z: 0 }; // ce que regarde la foule
 
   function setArena(id) {
     if (id === arenaId) return;
@@ -59,6 +63,8 @@ export function createScene(container) {
     }
     arenaGroup = new THREE.Group();
     const settings = getArena(id).build(arenaGroup);
+    decor = settings;
+    excitement = 0;
     scene.add(arenaGroup);
     scene.background.set(settings.background);
     scene.fog.color.set(settings.background);
@@ -68,6 +74,7 @@ export function createScene(container) {
     hemi.intensity = settings.hemi[2];
     sun.color.set(settings.sun[0]);
     sun.intensity = settings.sun[1];
+    sun.position.set(...(settings.sunPosition ?? [8, 16, 6]));
   }
 
   // Caméra épaule : mix = 0 (télé) à 1 (épaule), yaw = direction où elle regarde,
@@ -138,6 +145,16 @@ export function createScene(container) {
     // Secoue la caméra (strength de 0 à 1).
     shake(strength) {
       trauma = Math.min(1, trauma + strength);
+      // la foule réagit aux gros coups
+      excitement = Math.min(1, excitement + strength * 1.6);
+    },
+    // Anime le décor (foule, fanions…). À appeler à chaque image.
+    updateDecor(dtSeconds) {
+      decorTime += dtSeconds;
+      excitement = Math.max(0, excitement - dtSeconds * 0.45);
+      focus.x = cameraTarget.x;
+      focus.z = cameraTarget.z / 0.6;
+      decor?.update?.(dtSeconds, decorTime, focus, excitement);
     },
     // Direction où regarde la caméra (les commandes du joueur en dépendent)
     get yaw() {

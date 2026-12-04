@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atelier des décors</title>
+    <style>
+      body { margin: 0; padding: 10px; background: #1d1424; color: #fff4e0; font: 14px system-ui, sans-serif; }
+      h1 { font-size: 18px; margin: 0 0 6px; }
+      h1 span { color: #ffcf3f; }
+      p { margin: 0 0 8px; color: #c9b8c9; }
+      a { color: #ffcf3f; }
+      .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+      #view { width: 960px; height: 540px; max-width: 100%; position: relative; }
+      #view canvas { width: 100%; height: 100%; display: block; border-radius: 10px; }
+      img { width: 100%; display: block; border-radius: 10px; margin-top: 10px; }
+      #stats { font-family: ui-monospace, monospace; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <h1>Atelier des <span>décors</span></h1>
+    <p class="row">
+      <a href="?arene=marche">Marché</a> <a href="?arene=hemicycle">Hémicycle</a> <a href="?arene=plateau">Plateau télé</a> <a href="?arene=salon">Salon agri</a> <a href="?arene=elysee">Élysée</a> <a href="?arene=metro">Métro</a>
+      · <a href="?arene=marche&vue=libre">vue libre (souris)</a> · ajouter <code>&style=toon</code> = anciennes arènes
+    </p>
+    <div id="view"></div>
+    <div id="stats">Construction…</div>
+    <img id="sheet" alt="Planche du décor vu par les caméras du jeu" />
+    <script type="module" src="/src/dev/decors.js"></script>
+  </body>
+</html>

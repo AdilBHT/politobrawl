@@ -190,6 +190,10 @@ export function createCoach() {
     get timeScale() {
       return enabled ? trainer.state.speed : 1;
     },
+    // Vitesse actuelle, de 1 à 6 (pour le mode test)
+    get level() {
+      return trainer.state.level + 1;
+    },
     setEnabled(on) {
       enabled = on;
       trainer.state.speed = 1;

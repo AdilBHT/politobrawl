@@ -75,11 +75,48 @@ function atelierSave() {
   };
 }
 
+// Mode test (?test dans l'adresse, voir src/dev/playtest.js) : chaque match joué pendant un
+// protocole de test est enregistré dans logs/<session>/<match>.json (dossier ignoré par git).
+// Seulement pendant `npm run dev`, et seulement depuis le jeu : rien ne part sur Internet.
+function playtestSave() {
+  return {
+    name: 'playtest-save',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__playtest/save', async (req, res) => {
+        try {
+          if (req.method !== 'POST') throw new Error('POST seulement');
+          const q = new URL(req.url, 'http://localhost').searchParams;
+          const session = q.get('session') ?? '';
+          const name = q.get('nom') ?? '';
+          if (!/^[\w-]{4,40}$/.test(session) || !/^[\w-]{4,60}$/.test(name)) throw new Error('nom invalide');
+          let body = '';
+          for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 20e6) throw new Error('trop gros');
+          }
+          const data = JSON.parse(body); // (vérifie que c'est bien du JSON)
+          const dir = fileURLToPath(new URL(`./logs/${session}/`, import.meta.url));
+          fs.mkdirSync(dir, { recursive: true });
+          fs.writeFileSync(`${dir}${name}.json`, JSON.stringify(data));
+          res.setHeader('Content-Type', 'application/json');
+          res.end('{"ok":true}');
+        } catch (e) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: e.message }));
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig({
   // Chemins relatifs : le jeu marche à la racine d'un site comme dans un sous-dossier
   // (GitHub Pages met le jeu dans https://pseudo.github.io/politobrawl/).
   base: './',
-  plugins: [atelierSave()],
+  plugins: [atelierSave(), playtestSave()],
+  // (un match enregistré ne doit pas recharger la page)
+  server: { watch: { ignored: ['**/logs/**'] } },
   build: {
     // Three.js est un gros morceau : on évite l'avertissement de taille
     chunkSizeWarningLimit: 1200,

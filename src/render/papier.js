@@ -22,6 +22,12 @@ const PRESETS = {
   cloth: { strips: 0.25, weave: 0.5, scale: 9, gloss: 0, brush: 0.7 },
   hair: { strips: 0.8, weave: 0, scale: 12, gloss: 0.2, brush: 1.2 },
   glossy: { strips: 0.3, weave: 0, scale: 12, gloss: 1, brush: 0.5 },
+  // Décors (arènes) : les objets sont grands, donc les bandes de papier aussi.
+  decor: { strips: 0.75, weave: 0, scale: 3.2, gloss: 0.12, brush: 1.1 },
+  // Panneaux de carton peint (toiles de fond, comme au théâtre)
+  cardboard: { strips: 0.3, weave: 0, scale: 1.6, gloss: 0, brush: 1.3 },
+  // Tissu des décors (rideaux, tentures, auvents)
+  drape: { strips: 0.2, weave: 0.35, scale: 3.5, gloss: 0, brush: 0.9 },
 };
 
 // Bloc de 32 × 32 × 32 valeurs au hasard (toujours les mêmes), qui se répète.

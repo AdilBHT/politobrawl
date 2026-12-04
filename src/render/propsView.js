@@ -3,6 +3,12 @@
 
 import * as THREE from 'three';
 import { toonMaterial, addOutline } from './toon.js';
+import { CHARGE, chargeProgress, FLASH, TRAIN } from '../game/props.js';
+import { buildBull } from './arenas/salon.js';
+import { buildPhotographer, flashTexture, PHOTOGRAPHER_FLASH } from './arenas/elysee.js';
+import { buildTrain, STATION } from './arenas/metro.js';
+import { bake, seeded } from './arenas/kit.js';
+import { ARENA_HALF_SIZE } from '../game/arena.js';
 
 const outlined = (geo, mat, t = 0.025) => addOutline(new THREE.Mesh(geo, mat), t);
 
@@ -94,6 +100,269 @@ function buildFalling(arena) {
   return g;
 }
 
+// Flèches peintes de la bande du taureau (blanches sur fond transparent, pointent vers le bas
+// de l'image = dans le sens de la course)
+let arrowTexture = null;
+function getArrowTexture() {
+  if (arrowTexture) return arrowTexture;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 22;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const y of [60, 188]) {
+    ctx.beginPath();
+    ctx.moveTo(22, y - 34);
+    ctx.lineTo(64, y + 14);
+    ctx.lineTo(106, y - 34);
+    ctx.stroke();
+  }
+  arrowTexture = new THREE.CanvasTexture(c);
+  arrowTexture.wrapS = arrowTexture.wrapT = THREE.RepeatWrapping;
+  return arrowTexture;
+}
+
+// Le danger du Salon : bande rouge fléchée + taureau (+ nuages de poussière)
+function buildCharge(h) {
+  const g = new THREE.Group();
+  const lane = new THREE.Group();
+  lane.rotation.y = h.angle;
+  g.add(lane);
+  const width = 2 * (h.radius + 0.25);
+  const length = CHARGE.to - CHARGE.from - 1.5;
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, length),
+    new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.22, depthWrite: false }),
+  );
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.y = 0.03;
+  const tex = getArrowTexture().clone();
+  tex.needsUpdate = true;
+  tex.repeat.set(1, length / (width * 2));
+  const arrows = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 0.8, length),
+    new THREE.MeshBasicMaterial({ color: 0xff3030, map: tex, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  arrows.rotation.x = -Math.PI / 2;
+  arrows.position.y = 0.04;
+  const bull = new THREE.Group();
+  bull.add(buildBull());
+  const dust = [];
+  const dustMat = new THREE.MeshBasicMaterial({ color: 0xe8d8b0, transparent: true, opacity: 0.6, depthWrite: false });
+  for (let i = 0; i < 6; i++) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), dustMat.clone());
+    lane.add(d);
+    dust.push(d);
+  }
+  lane.add(fill, arrows, bull);
+  g.userData = { charge: true, fill, arrows, bull, dust, tex };
+  return g;
+}
+
+function updateCharge(g, h, t) {
+  const { fill, arrows, bull, dust, tex } = g.userData;
+  g.position.set(h.x, 0, h.z);
+  const s = chargeProgress(h);
+  const waiting = s === null;
+  const warn = waiting ? 1 - (h.timer - CHARGE.frames) / 90 : 1; // 0 -> 1 pendant l'alerte
+  fill.material.opacity = 0.16 + 0.12 * warn + 0.06 * Math.sin(t * 16);
+  arrows.material.opacity = 0.55 + 0.35 * Math.sin(t * 18);
+  tex.offset.y = t * (1 + warn * 3); // les flèches défilent de plus en plus vite
+  if (waiting) {
+    // il attend derrière la barrière en grattant le sol
+    const paw = Math.max(0, Math.sin(t * 9));
+    bull.position.set(0, 0, CHARGE.from - 0.25 * paw);
+    bull.rotation.x = 0.06 * paw;
+    bull.scale.setScalar(Math.min(1, (90 - (h.timer - CHARGE.frames)) / 12) || 0.01); // il « apparaît »
+  } else {
+    const a = Math.abs(s);
+    const hop = a > 10.1 && a < 11.9 ? Math.sin(((a - 10.1) / 1.8) * Math.PI) * 0.9 : 0; // saute la barrière
+    bull.position.set(0, Math.abs(Math.sin(t * 22)) * 0.22 + hop, s);
+    bull.rotation.x = Math.sin(t * 22) * 0.08 - hop * 0.15;
+    bull.scale.setScalar(s > 11.5 ? Math.max(0.01, (CHARGE.to - s) / 0.5) : 1); // il disparaît derrière la barrière
+  }
+  dust.forEach((d, i) => {
+    const age = ((t * 3 + i / dust.length) % 1);
+    d.visible = !waiting;
+    if (waiting) return;
+    d.position.set((i % 2 ? 0.4 : -0.4) * (1 + age), 0.2 + age * 0.6, s - 1.2 - age * 2.2);
+    d.scale.setScalar(0.5 + age * 1.6);
+    d.material.opacity = 0.55 * (1 - age);
+  });
+}
+
+// Le danger du métro : bande rouge fléchée le long du bord du quai, lueur des phares au fond du
+// tunnel pendant l'alerte, puis la rame qui file sur la voie (et des papiers qui s'envolent).
+let trainTemplate = null;
+function buildTrainHazard(h) {
+  const g = new THREE.Group();
+  const lane = new THREE.Group();
+  lane.position.set(h.x, 0, h.z);
+  lane.rotation.y = h.angle;
+  g.add(lane);
+  const width = 2 * (h.radius + 0.1);
+  const length = 2 * (ARENA_HALF_SIZE + 0.9);
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, length),
+    new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.22, depthWrite: false }),
+  );
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.y = 0.04;
+  const tex = getArrowTexture().clone();
+  tex.needsUpdate = true;
+  tex.repeat.set(1, length / (width * 2));
+  const arrows = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 0.8, length),
+    new THREE.MeshBasicMaterial({ color: 0xff3030, map: tex, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  arrows.rotation.x = -Math.PI / 2;
+  arrows.position.y = 0.05;
+  lane.add(fill, arrows);
+  if (!trainTemplate) {
+    trainTemplate = buildTrain();
+    bake(trainTemplate, { wobble: 0.01, wobbleFreq: 2, castShadow: true });
+    trainTemplate.traverse((o) => (o.userData.shared = true));
+  }
+  const train = trainTemplate.clone();
+  train.rotation.y = h.angle - Math.PI / 2; // le modèle regarde vers +x
+  train.visible = false;
+  g.add(train);
+  flashMaterial ??= new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  const glow = new THREE.Sprite(flashMaterial);
+  glow.userData.shared = true;
+  const dir = Math.sin(h.angle);
+  glow.position.set(-dir * (STATION.half + 0.5), 0.6, STATION.trackNear);
+  g.add(glow);
+  const papers = [];
+  const paperMat = new THREE.MeshBasicMaterial({ color: 0xf4f1e6, side: THREE.DoubleSide });
+  for (let i = 0; i < 10; i++) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.3), paperMat);
+    p.visible = false;
+    g.add(p);
+    papers.push({ p, off: 1 + i * 1.6 + Math.random(), side: Math.random(), spin: 3 + Math.random() * 6 });
+  }
+  g.userData = { train: true, fill, arrows, tex, trainObj: train, glow, papers, dir };
+  return g;
+}
+
+function updateTrainHazard(g, h, t) {
+  const { fill, arrows, tex, trainObj, glow, papers, dir } = g.userData;
+  const s = chargeProgress(h);
+  const waiting = s === null;
+  const warn = waiting ? 1 - (h.timer - TRAIN.frames) / 90 : 1;
+  const sweeping = s !== null && s < ARENA_HALF_SIZE + 3; // l'avant n'a pas encore passé l'arène
+  fill.visible = arrows.visible = waiting || sweeping;
+  fill.material.opacity = 0.16 + 0.12 * warn + 0.06 * Math.sin(t * 16);
+  arrows.material.opacity = 0.55 + 0.35 * Math.sin(t * 18);
+  tex.offset.y = t * (1 + warn * 3);
+  // les phares grandissent au fond du tunnel
+  glow.visible = waiting || s < -STATION.half + 4;
+  glow.scale.setScalar(0.6 + warn * 3.2 + Math.sin(t * 30) * 0.1);
+  trainObj.visible = !waiting;
+  if (!waiting) trainObj.position.set(dir * s, Math.sin(t * 40) * 0.015, STATION.trackNear);
+  // papiers soulevés par le souffle, derrière l'avant de la rame
+  for (const p of papers) {
+    const x = waiting ? 0 : s - p.off * 1.4;
+    p.p.visible = !waiting && Math.abs(x) < ARENA_HALF_SIZE + 2 && p.off * 1.4 < s + 20;
+    if (!p.p.visible) continue;
+    const age = (s - x) / 14;
+    p.p.position.set(dir * x, 0.3 + Math.abs(Math.sin(age * 4 + p.side * 6)) * 1.6, h.z + (p.side - 0.5) * 2.2 + age * 0.8);
+    p.p.rotation.set(t * p.spin, t * p.spin * 0.7, p.side * 3);
+  }
+}
+
+// Le danger de l'Élysée : cercle rouge + meute de photographes qui se masse au bord le plus
+// proche, vise et mitraille au flash. Tout se déduit de (x, z, timer, id) : rien à envoyer de
+// plus en ligne.
+const CREW = 7;
+const FLASH_TOTAL = 90 + FLASH.after; // durée de vie du danger (alerte + après la salve)
+let photographers = null; // modèles fusionnés une fois, puis copiés (géométries partagées)
+function photographerTemplates() {
+  if (photographers) return photographers;
+  photographers = [0, 1, 2, 3].map((v) => {
+    const root = buildPhotographer(v);
+    bake(root, { wobble: 0.01, wobbleFreq: 2, castShadow: true });
+    root.traverse((o) => (o.userData.shared = true));
+    return root;
+  });
+  return photographers;
+}
+let flashMaterial = null;
+
+function buildFlash(h) {
+  const g = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(h.x, 0.04, h.z);
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.25, depthWrite: false }));
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.set(h.x, 0.03, h.z);
+  g.add(ring, fill);
+  // le bord le plus proche du cercle (gauche, droite ou fond ; jamais devant la caméra télé)
+  const edge = ARENA_HALF_SIZE + 1.5;
+  const sides = [
+    { d: h.x + edge, out: { x: -1, z: 0 } },
+    { d: edge - h.x, out: { x: 1, z: 0 } },
+    { d: h.z + edge, out: { x: 0, z: -1 } },
+  ].sort((a, b) => a.d - b.d);
+  const out = sides[0].out;
+  const along = { x: -out.z, z: out.x };
+  const rnd = seeded(h.id * 7 + 3);
+  const templates = photographerTemplates();
+  flashMaterial ??= new THREE.SpriteMaterial({ map: flashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  const proj = along.x ? h.x : h.z; // place du cercle le long du bord
+  const crew = [];
+  for (let i = 0; i < CREW; i++) {
+    const obj = templates[(i + h.id) % templates.length].clone();
+    const sprite = new THREE.Sprite(flashMaterial);
+    sprite.userData.shared = true;
+    sprite.visible = false;
+    obj.add(sprite);
+    sprite.position.copy(PHOTOGRAPHER_FLASH);
+    g.add(obj);
+    const offset = Math.max(-9, Math.min(9, proj + (i - (CREW - 1) / 2) * 0.85 + rnd.range(-0.15, 0.15)));
+    const depth = (i % 2) * 0.45 + rnd.range(-0.08, 0.08); // deux rangs serrés
+    // la salve tombe pour tous à l'impact, puis chacun refait 2 ou 3 flashs
+    const pops = [90];
+    for (let k = 0; k < 3; k++) pops.push(90 + rnd.int(5, FLASH.after - 12));
+    crew.push({ obj, sprite, offset, depth, pops, phase: rnd() * 6, s: rnd.range(0.92, 1.05) });
+  }
+  g.userData = { flash: true, ring, fill, crew, out, along, edge };
+  return g;
+}
+
+function updateFlash(g, h, t) {
+  const { ring, fill, crew, out, along, edge } = g.userData;
+  const elapsed = FLASH_TOTAL - h.timer; // 0 -> 130 ; la salve à 90
+  const warning = elapsed < 90;
+  const progress = Math.min(1, elapsed / 90);
+  ring.visible = fill.visible = warning || elapsed < 96;
+  ring.scale.setScalar(h.radius);
+  fill.scale.setScalar(h.radius * progress);
+  ring.material.opacity = 0.5 + 0.4 * Math.sin(t * 18);
+  const enter = Math.min(1, elapsed / 28); // ils accourent
+  const leave = Math.max(0, (elapsed - 108) / 22); // puis s'en vont
+  for (const c of crew) {
+    const back = (1 - enter) * 2.2 + leave * 2.2;
+    const px = along.x * c.offset + out.x * (edge + c.depth + back);
+    const pz = along.z * c.offset + out.z * (edge + c.depth + back);
+    const running = enter < 1 || leave > 0;
+    const jostle = running ? Math.abs(Math.sin(t * 14 + c.phase)) * 0.12 : Math.abs(Math.sin(t * 5 + c.phase)) * 0.03;
+    c.obj.position.set(px + along.x * Math.sin(t * 3 + c.phase) * 0.06, jostle, pz + along.z * Math.sin(t * 3 + c.phase) * 0.06);
+    c.obj.rotation.y = Math.atan2(h.x - px, h.z - pz);
+    const aim = elapsed > 62 && elapsed < 100 ? 0.92 : 1; // ils s'accroupissent pour viser
+    c.obj.scale.set(c.s, c.s * aim, c.s);
+    if (leave >= 1) c.obj.scale.setScalar(0.001);
+    const pop = c.pops.some((p) => elapsed >= p && elapsed < p + 3);
+    c.sprite.visible = pop;
+    if (pop) c.sprite.scale.setScalar(elapsed < 93 ? 2.6 : 1.6);
+  }
+}
+
 export function createPropsView(scene) {
   const crates = new Map();
   const pickups = new Map();
@@ -105,6 +374,7 @@ export function createPropsView(scene) {
       if (!list.some((i) => i.id === id)) {
         scene.remove(obj);
         obj.traverse((o) => {
+          if (o.userData.shared) return; // modèle partagé (photographes)
           o.geometry?.dispose();
           if (!o.userData.isOutline) o.material?.dispose();
         });
@@ -125,7 +395,12 @@ export function createPropsView(scene) {
         scene.add(g);
         return g;
       });
-      sync(hazards, state.hazards, () => {
+      sync(hazards, state.hazards, (h) => {
+        if (h.kind === 'charge' || h.kind === 'flash' || h.kind === 'train') {
+          const g = h.kind === 'charge' ? buildCharge(h) : h.kind === 'train' ? buildTrainHazard(h) : buildFlash(h);
+          scene.add(g);
+          return g;
+        }
         const g = new THREE.Group();
         const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
         const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), ringMat);
@@ -157,6 +432,18 @@ export function createPropsView(scene) {
       }
       for (const h of state.hazards) {
         const g = hazards.get(h.id);
+        if (g.userData.charge) {
+          updateCharge(g, h, t);
+          continue;
+        }
+        if (g.userData.flash) {
+          updateFlash(g, h, t);
+          continue;
+        }
+        if (g.userData.train) {
+          updateTrainHazard(g, h, t);
+          continue;
+        }
         const { ring, fill, falling } = g.userData;
         g.position.set(h.x, 0, h.z);
         const progress = 1 - h.timer / 90; // 0 -> 1

@@ -146,6 +146,15 @@ export function createEffects(scene) {
       dust(x, z, 14, radius);
       spawnRing({ x, y: 0.08, z, color: 0xffffff, from: 0.3, to: radius * 1.6, life: 0.35, flat: true, opacity: 0.5 });
     },
+    // Salve de flashs des photographes (Élysée) : éclairs blancs dans le cercle, à hauteur de tête
+    flash(x, z, radius = 1.5) {
+      for (let i = 0; i < 16; i++) {
+        const a = rand(0, Math.PI * 2);
+        const r = rand(0, radius);
+        spawnParticle({ x: x + Math.cos(a) * r, y: rand(1.2, 2.2), z: z + Math.sin(a) * r, vx: 0, vy: 0, vz: 0, color: i % 3 ? 0xffffff : 0xdff0ff, size: rand(0.1, 0.22), grow: 2.5, life: rand(0.12, 0.3), additive: true });
+      }
+      spawnRing({ x, y: 0.08, z, color: 0xffffff, from: 0.3, to: radius * 1.3, life: 0.25, flat: true, opacity: 0.8 });
+    },
     // Paillettes dorées qui montent autour du perso (lancement d'un super)
     superAura(x, z) {
       for (let i = 0; i < 24; i++) {

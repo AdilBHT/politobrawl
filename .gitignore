@@ -7,3 +7,6 @@ Thumbs.db
 
 # Photos pour l atelier caricature : restent sur cet ordinateur (dépôt public !)
 photos/
+
+# Mode test : parties enregistrées pour l'analyse (restent sur cet ordinateur)
+logs/

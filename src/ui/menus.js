@@ -251,7 +251,7 @@ export function createMenus({
   for (const a of ARENAS) {
     makeCard(arenaCards, { id: a.id, title: a.name, subtitle: a.desc, color: a.swatch, onPick: pickArena, onFocus: onPreviewArena });
   }
-  makeCard(arenaCards, { id: 'random', title: 'Au hasard', subtitle: 'Surprise !', color: 'conic-gradient(#b3262e, #29d3ff, #2f8f4e, #b3262e)', onPick: pickArena });
+  makeCard(arenaCards, { id: 'random', title: 'Au hasard', subtitle: 'Surprise !', color: `conic-gradient(${[...ARENAS, ARENAS[0]].map((a) => a.swatch).join(', ')})`, onPick: pickArena });
 
   function pickCharacter(id) {
     if (choice.mode === 'online') {

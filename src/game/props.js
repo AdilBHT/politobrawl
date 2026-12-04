@@ -3,6 +3,13 @@
 //   - bonus   : croissant (+15 PV), café (spécial rechargé), mégaphone (super +35).
 //   - dangers : un cercle rouge apparaît au sol, puis un objet tombe dessus 1,5 s après
 //               (dossiers, projecteur, cageot de tomates selon l'arène). Il faut s'écarter !
+//               Au Salon de l'Agriculture : une bande rouge traverse l'arène, et 1,5 s après,
+//               un taureau échappé la parcourt au galop (kind 'charge').
+//               Au perron de l'Élysée : la meute de photographes se masse au bord, vise le cercle
+//               et mitraille au flash (kind 'flash') : ébloui (étourdi), sauf si on est en garde
+//               (les poings devant les yeux).
+//               Sur le quai du métro : le bord du quai s'allume en rouge, puis une rame passe sans
+//               s'arrêter ; son souffle renverse ceux qui sont trop près du bord (kind 'train').
 
 import { getHitbox, applyEnvironmentHit } from './combat.js';
 import { FIGHTER_RADIUS, clampToArena, MAX_HEALTH } from '../fighters/fighter.js';
@@ -29,18 +36,73 @@ export const HAZARDS = {
   hemicycle: { name: 'Pile de dossiers' },
   plateau: { name: 'Projecteur' },
   marche: { name: 'Cageot de tomates' },
+  salon: { name: 'Taureau échappé', charge: true },
+  elysee: { name: 'Meute de photographes', flash: true },
+  metro: { name: 'Métro sans arrêt', train: true },
 };
 
-const HAZARD_HIT = {
-  damage: 9,
-  knockback: 7,
-  launch: 5,
-  hitstun: 24,
-  hitstop: 8,
-  height: 1.0,
-  knockdown: true,
-  unblockable: true,
+// Les photographes : ils se placent pendant l'alerte, mitraillent, puis restent un peu.
+export const FLASH = {
+  radius: 1.5,
+  after: 40, // frames où ils restent après la salve (pour l'affichage)
 };
+const FLASH_HIT = { damage: 3, knockback: 1, hitstun: 55, dizzy: 55, hitstop: 4, height: 1.6, knockdown: false, unblockable: true };
+
+// Le taureau : il attend derrière la barrière, puis traverse l'arène en ligne droite.
+export const CHARGE = {
+  from: -12, // départ et arrivée, en mètres le long de sa course (le centre de l'arène = 0)
+  to: 12,
+  frames: 48, // 0,8 s pour traverser (30 m/s)
+  reach: 1.05, // demi-largeur de la bande dangereuse
+};
+
+// Ce que fait le danger à celui qu'il touche
+const HAZARD_HIT = { damage: 9, knockback: 7, launch: 5, hitstun: 24, hitstop: 8, height: 1.0, knockdown: true, unblockable: true };
+const CHARGE_HIT = { ...HAZARD_HIT, damage: 10, knockback: 9, launch: 6 };
+
+// La rame du métro : elle sort d'un tunnel et file jusqu'à l'autre, le long du bord du
+// quai (au fond de l'arène). Son souffle balaie une bande le long du bord.
+export const TRAIN = {
+  from: -46, // (les tunnels sont à 44 m du centre)
+  to: 82, // l'avant de la rame : la dernière voiture rentre dans l'autre tunnel
+  frames: 138, // ~56 m/s : elle traverse l'arène en 0,4 s
+  reach: 1.25, // demi-largeur de la bande balayée
+  laneZ: -8.8, // milieu de la bande (le bord du quai est à z = -10,9)
+};
+const TRAIN_HIT = { ...HAZARD_HIT, damage: 10, knockback: 8, launch: 5 };
+const LANES = { charge: CHARGE, train: TRAIN };
+const isLane = (h) => h.kind === 'charge' || h.kind === 'train';
+
+// Où est le taureau (ou l'avant de la rame), en mètres le long de sa course ? null s'il n'est
+// pas encore parti.
+export function chargeProgress(h) {
+  const L = LANES[h.kind] ?? CHARGE;
+  if (h.timer > L.frames) return null;
+  return L.from + (L.to - L.from) * (1 - h.timer / L.frames);
+}
+
+// Ce danger menace-t-il le point (x, z) ? Renvoie la direction pour s'en écarter, ou null.
+export function hazardEscape(h, x, z, margin = 0.7) {
+  if (isLane(h)) {
+    const dx = Math.sin(h.angle);
+    const dz = Math.cos(h.angle);
+    const px = x - h.x;
+    const pz = z - h.z;
+    const side = px * dz - pz * dx; // distance à la ligne de course (avec son signe)
+    if (Math.abs(side) > h.radius + margin) return null;
+    const s = chargeProgress(h);
+    if (s !== null && s > px * dx + pz * dz + 1.5) return null; // il est déjà passé
+    if (h.kind === 'train') return { x: 0, z: 1 }; // toujours s'éloigner du bord du quai
+    const k = side >= 0 ? 1 : -1;
+    return { x: dz * k, z: -dx * k };
+  }
+  const ax = x - h.x;
+  const az = z - h.z;
+  const len = Math.hypot(ax, az);
+  if (len > h.radius + margin) return null;
+  if (len < 0.01) return { x: 1, z: 0 }; // pile au centre : n'importe quel côté
+  return { x: ax / len, z: az / len };
+}
 
 const randRange = (min, max) => min + Math.random() * (max - min);
 const randInt = (min, max) => Math.floor(randRange(min, max + 1));
@@ -178,11 +240,73 @@ export function createProps() {
           const target = fighters[randInt(0, fighters.length - 1)];
           const x = Math.max(-8.5, Math.min(8.5, target.pos.x + randRange(-1.2, 1.2)));
           const z = Math.max(-8.5, Math.min(8.5, target.pos.z + randRange(-1.2, 1.2)));
-          state.hazards.push({ id: state.nextId++, x, z, timer: HAZARD_WARNING, radius: HAZARD_RADIUS });
+          if (HAZARDS[state.arena]?.charge) {
+            // Le taureau traverse de gauche à droite ou d'avant en arrière, sur une ligne qui
+            // passe près d'un combattant. (x, z) = un point de la ligne, angle = sa direction.
+            const alongX = Math.random() < 0.5;
+            const sign = Math.random() < 0.5 ? 1 : -1;
+            const angle = alongX ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI;
+            state.hazards.push({
+              id: state.nextId++, kind: 'charge', angle, x: alongX ? 0 : x, z: alongX ? z : 0,
+              timer: HAZARD_WARNING + CHARGE.frames, radius: CHARGE.reach, hit: [],
+            });
+          } else if (HAZARDS[state.arena]?.train) {
+            // La rame passe toujours le long du bord du quai, dans un sens ou dans l'autre
+            const angle = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
+            state.hazards.push({
+              id: state.nextId++, kind: 'train', angle, x: 0, z: TRAIN.laneZ,
+              timer: HAZARD_WARNING + TRAIN.frames, radius: TRAIN.reach, hit: [],
+            });
+          } else if (HAZARDS[state.arena]?.flash) {
+            state.hazards.push({ id: state.nextId++, kind: 'flash', x, z, timer: HAZARD_WARNING + FLASH.after, radius: FLASH.radius });
+          } else {
+            state.hazards.push({ id: state.nextId++, x, z, timer: HAZARD_WARNING, radius: HAZARD_RADIUS });
+          }
           events.push({ type: 'hazardWarn', x, z });
         }
       }
       for (const h of state.hazards) {
+        if (isLane(h)) {
+          const L = LANES[h.kind];
+          h.timer--;
+          if (h.timer === L.frames - 1) events.push({ type: 'hazardCharge', kind: h.kind, x: h.x, z: h.z });
+          const s = chargeProgress(h);
+          if (s === null) continue;
+          const bx = h.x + Math.sin(h.angle) * s;
+          const bz = h.z + Math.cos(h.angle) * s;
+          for (const f of fighters) {
+            if (h.hit.includes(f)) continue;
+            if (Math.hypot(f.pos.x - bx, f.pos.z - bz) < h.radius + FIGHTER_RADIUS * 0.5) {
+              h.hit.push(f);
+              // poussé surtout dans le sens de la course (le souffle du métro : loin du bord)
+              const from = h.kind === 'train'
+                ? { x: bx - Math.sin(h.angle) * 0.6, z: f.pos.z - 1.5 }
+                : { x: bx - Math.sin(h.angle) * 0.8, z: bz - Math.cos(h.angle) * 0.8 };
+              const event = applyEnvironmentHit(f, from, h.kind === 'train' ? TRAIN_HIT : CHARGE_HIT);
+              if (event) events.push({ type: 'hazardHit', fighter: f, event });
+            }
+          }
+          for (const c of state.crates) {
+            if (Math.hypot(c.x - bx, c.z - bz) < h.radius + CRATE_RADIUS) c.hp = 0;
+          }
+          continue;
+        }
+        if (h.kind === 'flash') {
+          if (--h.timer !== FLASH.after) continue;
+          // La salve de flashs : éblouit ceux qui sont dans le cercle, au sol et sans garde
+          events.push({ type: 'hazardFlash', x: h.x, z: h.z, radius: h.radius });
+          for (const f of fighters) {
+            if (Math.hypot(f.pos.x - h.x, f.pos.z - h.z) >= h.radius + FIGHTER_RADIUS * 0.5) continue;
+            if (f.state === 'block') {
+              events.push({ type: 'flashBlocked', fighter: f });
+              continue;
+            }
+            if (!f.onGround) continue; // en l'air : il regarde ailleurs, ça passe
+            const event = applyEnvironmentHit(f, { x: h.x, z: h.z }, FLASH_HIT);
+            if (event) events.push({ type: 'hazardHit', fighter: f, event });
+          }
+          continue;
+        }
         if (--h.timer > 0) continue;
         events.push({ type: 'hazardImpact', x: h.x, z: h.z, radius: h.radius });
         for (const f of fighters) {

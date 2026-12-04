@@ -1,0 +1,603 @@
+/* Interface « carnaval » (étape 14e) : carton peint, papier collé, encre brune.
+   Ne s'applique qu'avec body.carnaval (voir carnival.js). */
+
+body.carnaval {
+  --ink: #2a1a14; /* même brun que les contours des figurines */
+  --paper: #f4ead6;
+  --paper-dark: #e3d3b4;
+  --kraft: #c9a46e;
+  --kraft-dark: #a8844f;
+  --red: #d23a3a;
+  --blue: #2f5bb5;
+  --gold: #f2c440;
+  --green: #3f8a52;
+  --violet: #8a4ad0;
+  /* grain du papier (bruit léger) */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.25  0 0 0 0 0.16  0 0 0 0 0.08  0 0 0 0.22 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  /* bandes de papier collées (papier mâché) */
+  --strips: repeating-linear-gradient(-12deg, rgba(255, 255, 255, 0.07) 0 22px, rgba(0, 0, 0, 0.035) 22px 24px, rgba(255, 255, 255, 0) 24px 46px);
+  /* bords découpés aux ciseaux (un peu irréguliers) */
+  --cut: 14px 9px 16px 8px / 9px 15px 8px 13px;
+  --cut2: 9px 15px 8px 14px / 14px 8px 15px 9px;
+  background: #2a1810;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+
+body.carnaval .overlay {
+  background: radial-gradient(ellipse at 50% 40%, rgba(42, 24, 16, 0.25), rgba(30, 16, 10, 0.78));
+}
+
+body.carnaval.in-menu .overlay {
+  background: radial-gradient(ellipse at 50% 35%, rgba(42, 24, 16, 0.05), rgba(30, 16, 10, 0.66));
+}
+
+body.carnaval .overlay .panel {
+  color: var(--paper);
+  text-shadow: 0 2px 0 rgba(42, 26, 20, 0.85);
+}
+
+/* ---------- Titres ---------- */
+
+body.carnaval .overlay h1,
+body.carnaval .overlay h2,
+body.carnaval #message,
+body.carnaval .overlay .room-code {
+  font-family: "Arial Black", "Segoe UI Black", "Roboto Black", Impact, sans-serif;
+  font-weight: 900;
+  color: var(--gold);
+  -webkit-text-stroke: 0;
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 0 var(--ink),
+    2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink),
+    0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink),
+    3px 6px 0 #6e3f22, 4px 8px 0 var(--ink);
+  filter: url(#rough);
+}
+
+body.carnaval .overlay h2 {
+  letter-spacing: 1px;
+  transform: rotate(-1.2deg);
+  text-shadow:
+    2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink),
+    0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink),
+    3px 5px 0 var(--ink);
+}
+
+body.carnaval .overlay h3 {
+  color: var(--gold);
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+/* Le logo : des lettres de papier mâché collées une par une, de travers */
+body.carnaval .overlay h1.logo {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 0.18em;
+  font-style: normal;
+  letter-spacing: 0;
+  filter: url(#rough-strong);
+  text-shadow: none;
+  margin-bottom: 4px;
+}
+
+body.carnaval .overlay h1.logo .word {
+  display: inline-flex;
+  color: inherit;
+}
+
+body.carnaval .overlay h1.logo .letter {
+  display: inline-block;
+  padding: 0 0.02em;
+  color: var(--gold);
+  --r: calc((var(--i) * 37 % 11 - 5) * 1.1deg);
+  --y: calc((var(--i) * 53 % 7 - 3) * 0.02em);
+  transform: rotate(var(--r)) translateY(var(--y));
+  text-shadow:
+    3px 3px 0 var(--ink), -3px 3px 0 var(--ink), 3px -3px 0 var(--ink), -3px -3px 0 var(--ink),
+    0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 -4px 0 var(--ink),
+    2px 7px 0 #7a4422, 4px 10px 0 #5a301a, 5px 12px 0 var(--ink);
+  animation: letter-bob 3.2s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.37s);
+}
+
+body.carnaval .overlay h1.logo .letter.b {
+  color: #ff6a4e;
+}
+
+body.carnaval .overlay h1.logo .letter.b:nth-child(odd) {
+  color: #f25a8a;
+}
+
+body.carnaval .overlay h1.logo .letter.a:nth-child(3n + 2) {
+  color: #ffe08a;
+}
+
+@keyframes letter-bob {
+  0%, 100% { transform: rotate(var(--r)) translateY(var(--y)); }
+  50% { transform: rotate(calc(var(--r) * -0.6)) translateY(calc(var(--y) - 0.03em)); }
+}
+
+body.carnaval .overlay .subtitle {
+  color: var(--paper);
+  opacity: 1;
+  font-weight: 600;
+}
+
+/* Le sous-titre de l'écran titre : un bandeau de papier collé */
+body.carnaval #screen-title .subtitle {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 4px 16px;
+  color: var(--ink);
+  text-shadow: none;
+  font-weight: 800;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  transform: rotate(-1.5deg);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* ---------- Boutons : carton peint, découpé aux ciseaux ---------- */
+
+body.carnaval .overlay button {
+  font-family: "Segoe UI Black", "Arial Black", "Roboto Black", system-ui, sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  color: #fffaf0;
+  text-shadow: 0 2px 0 rgba(42, 26, 20, 0.75), 0 0 2px rgba(42, 26, 20, 0.6);
+  background: var(--grain), var(--strips), var(--blue);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut);
+  box-shadow: 4px 4px 0 var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.22), inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.1s, box-shadow 0.1s, filter 0.1s;
+}
+
+body.carnaval .overlay .choices > button:nth-child(4n + 1) { --tilt: -0.8deg; }
+body.carnaval .overlay .choices > button:nth-child(4n + 2) { --tilt: 0.7deg; border-radius: var(--cut2); }
+body.carnaval .overlay .choices > button:nth-child(4n + 3) { --tilt: -0.4deg; }
+body.carnaval .overlay .choices > button:nth-child(4n + 4) { --tilt: 1deg; border-radius: var(--cut2); }
+
+/* couleurs de gouache différentes pour les boutons principaux */
+body.carnaval #screen-title .choices > button[data-action='vs-cpu'] { background: var(--grain), var(--strips), var(--red); }
+body.carnaval #screen-title .choices > button[data-action='tournament'] { background: var(--grain), var(--strips), #d98a1e; }
+body.carnaval #screen-title .choices > button[data-action='versus'] { background: var(--grain), var(--strips), var(--blue); }
+body.carnaval #screen-title .choices > button[data-action='online'] { background: var(--grain), var(--strips), var(--green); }
+
+body.carnaval .overlay button:hover:not([disabled]),
+body.carnaval .overlay button:focus-visible {
+  filter: brightness(1.08);
+  transform: rotate(0deg) translate(-2px, -2px) scale(1.02);
+  box-shadow: 6px 6px 0 var(--ink), inset 0 3px 0 rgba(255, 255, 255, 0.25), inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+}
+
+body.carnaval .overlay button:focus-visible {
+  outline: 3px dashed var(--gold);
+  outline-offset: 4px;
+}
+
+body.carnaval .overlay button:active:not([disabled]) {
+  transform: translate(3px, 3px) scale(0.99);
+  box-shadow: 1px 1px 0 var(--ink), inset 0 2px 0 rgba(0, 0, 0, 0.15);
+}
+
+/* Boutons secondaires : carton brut (kraft), écriture à l'encre */
+body.carnaval .overlay button.secondary {
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: var(--grain), var(--strips), var(--kraft);
+}
+
+body.carnaval .overlay button.back,
+body.carnaval .overlay button.back-link {
+  color: var(--paper);
+  background: transparent;
+  border: 2px dashed rgba(244, 234, 214, 0.7);
+  box-shadow: none;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+body.carnaval .overlay button.back:hover,
+body.carnaval .overlay button.back-link:hover {
+  box-shadow: none;
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+body.carnaval .overlay button[disabled] {
+  filter: grayscale(0.7);
+  opacity: 0.55;
+}
+
+/* Niveaux de difficulté : trois étiquettes de couleur */
+body.carnaval #screen-level [data-level='easy'] { background: var(--grain), var(--strips), var(--green); }
+body.carnaval #screen-level [data-level='medium'] { background: var(--grain), var(--strips), #d98a1e; }
+body.carnaval #screen-level [data-level='hard'] { background: var(--grain), var(--strips), var(--red); }
+
+/* ---------- Cartes (persos, arènes) : étiquettes de papier ---------- */
+
+body.carnaval .overlay .card {
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 3px solid var(--ink);
+}
+
+body.carnaval .overlay .card:nth-child(odd) { --tilt: -1.2deg; }
+body.carnaval .overlay .card:nth-child(even) { --tilt: 1deg; }
+body.carnaval .overlay .card:nth-child(3n) { --tilt: -0.4deg; border-radius: var(--cut2); }
+
+body.carnaval .overlay .card small {
+  color: #6a4a32;
+}
+
+body.carnaval .overlay .card.selected {
+  border-color: var(--ink);
+  background: var(--grain), var(--strips), #ffe08a;
+  box-shadow: 6px 6px 0 var(--ink), 0 0 0 4px var(--gold);
+  transform: rotate(0deg) translate(-2px, -3px) scale(1.04);
+}
+
+body.carnaval .overlay .card .swatch {
+  border: 3px solid var(--ink);
+  box-shadow: inset 0 -8px 12px rgba(0, 0, 0, 0.2), 2px 2px 0 var(--ink);
+}
+
+/* ---------- Feuilles de papier (règles, fiche du perso, à propos) ---------- */
+
+body.carnaval .overlay .howto,
+body.carnaval .overlay .char-info {
+  position: relative;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 6px 10px 5px 12px / 12px 5px 10px 6px;
+  box-shadow: 5px 5px 0 rgba(42, 26, 20, 0.85);
+}
+
+/* morceaux de ruban adhésif aux coins */
+body.carnaval .overlay .howto::before,
+body.carnaval .overlay .howto::after,
+body.carnaval .overlay .char-info::before,
+body.carnaval .overlay .char-info::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  width: 70px;
+  height: 20px;
+  background: rgba(240, 220, 160, 0.75);
+  border-left: 2px dotted rgba(0, 0, 0, 0.12);
+  border-right: 2px dotted rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+body.carnaval .overlay .howto::before,
+body.carnaval .overlay .char-info::before {
+  left: 18px;
+  transform: rotate(-6deg);
+}
+
+body.carnaval .overlay .howto::after,
+body.carnaval .overlay .char-info::after {
+  right: 18px;
+  transform: rotate(5deg);
+}
+
+body.carnaval .overlay .howto h3,
+body.carnaval .overlay .char-info .who em,
+body.carnaval .overlay .char-info .moves b {
+  color: #b8321e;
+  text-shadow: none;
+}
+
+body.carnaval .overlay .howto b {
+  color: #7a2a14;
+}
+
+body.carnaval .overlay .char-info .stat i {
+  background: rgba(42, 26, 20, 0.15);
+  border: 1px solid rgba(42, 26, 20, 0.5);
+}
+
+body.carnaval .overlay .char-info .stat i::after {
+  background: repeating-linear-gradient(90deg, #e0a020 0 8px, #f2c440 8px 16px);
+}
+
+body.carnaval .overlay .disclaimer,
+body.carnaval .overlay .online-note,
+body.carnaval .overlay .version {
+  color: var(--paper);
+  opacity: 0.85;
+}
+
+/* ---------- Tournoi ---------- */
+
+body.carnaval .overlay .bracket-cell {
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+body.carnaval .overlay .bracket-cell.me {
+  background: var(--grain), #ffe08a;
+  box-shadow: 3px 3px 0 var(--ink), 0 0 0 3px var(--gold);
+}
+
+body.carnaval .overlay .bracket-cell img {
+  border: 2px solid var(--ink);
+}
+
+/* ---------- En ligne, options ---------- */
+
+body.carnaval .overlay .join-row input {
+  color: var(--ink);
+  background: var(--grain), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+body.carnaval .overlay .volume-row input[type='range'] {
+  accent-color: var(--gold);
+}
+
+body.carnaval .p-tag {
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+}
+
+/* ---------- Pendant le combat (HUD) ---------- */
+
+body.carnaval #hud {
+  color: var(--paper);
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+/* nom : petite étiquette de papier */
+body.carnaval #hud .name {
+  display: inline-block;
+  padding: 1px 10px;
+  margin-bottom: 5px;
+  color: var(--ink);
+  text-shadow: none;
+  font-family: "Segoe UI Black", "Arial Black", "Roboto Black", sans-serif;
+  font-weight: 900;
+  background: var(--grain), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  transform: rotate(-1.5deg);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+body.carnaval #hud .bar.right {
+  text-align: right;
+}
+
+body.carnaval #hud .bar.right .name {
+  transform: rotate(1.5deg);
+}
+
+/* barre de vie : bande de papier, contour à l'encre */
+body.carnaval #hud .track {
+  height: 20px;
+  background: var(--grain), #3a2418;
+  border: 3px solid var(--ink);
+  border-radius: 6px 10px 5px 9px / 9px 5px 10px 6px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+body.carnaval #hud .fill {
+  background: var(--grain), repeating-linear-gradient(-20deg, rgba(255, 255, 255, 0.12) 0 10px, rgba(255, 255, 255, 0) 10px 20px), linear-gradient(#ffe08a, #f2b230 70%, #d9901a);
+}
+
+body.carnaval #hud .fill.low {
+  background: var(--grain), repeating-linear-gradient(-20deg, rgba(255, 255, 255, 0.12) 0 10px, rgba(255, 255, 255, 0) 10px 20px), linear-gradient(#ff8a6a, #e0402a 70%, #b82a1a);
+}
+
+body.carnaval #hud .trail {
+  background: #fff1d0;
+}
+
+body.carnaval #hud .stamina {
+  height: 6px;
+  border: 2px solid var(--ink);
+  background: #3a2418;
+}
+
+body.carnaval #hud .stamina .mfill {
+  background: #6fd08a;
+}
+
+body.carnaval #hud .stamina.exhausted .mfill {
+  background: #ff5a4a;
+}
+
+body.carnaval #hud .meter {
+  height: 9px;
+  border: 2px solid var(--ink);
+  background: #3a2418;
+}
+
+body.carnaval #hud .meter.special .mfill {
+  background: repeating-linear-gradient(90deg, #8a4ad0 0 6px, #a46aea 6px 12px);
+}
+
+body.carnaval #hud .meter.super .mfill {
+  background: repeating-linear-gradient(90deg, #c9921e 0 6px, #e0b040 6px 12px);
+}
+
+body.carnaval #hud .meter.super.ready {
+  border-color: var(--ink);
+}
+
+/* manches gagnées : rosettes en papier */
+body.carnaval #hud .rounds span {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  background: #5a3a28;
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+body.carnaval #hud .rounds span.won {
+  background: radial-gradient(circle, #fff3b0 0 25%, #f2c440 26%);
+}
+
+/* chrono : médaille de carton */
+body.carnaval #timer {
+  min-width: 58px;
+  padding: 8px 10px 6px;
+  font-family: "Arial Black", "Segoe UI Black", "Roboto Black", sans-serif;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+body.carnaval #timer.urgent {
+  color: #fff;
+  background: var(--grain), var(--strips), var(--red);
+  animation: timer-shake 0.5s ease-in-out infinite;
+}
+
+@keyframes timer-shake {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+body.carnaval #pause-button {
+  color: var(--ink);
+  background: var(--grain), var(--kraft);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+body.carnaval #message {
+  color: var(--gold);
+  letter-spacing: 2px;
+}
+
+body.carnaval #hud .callout {
+  color: var(--gold);
+  -webkit-text-stroke: 0;
+  font-family: "Arial Black", "Segoe UI Black", "Roboto Black", sans-serif;
+  text-shadow: 2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink), 3px 4px 0 var(--ink);
+}
+
+/* rappel des touches : bandeau de papier (lisible sur n'importe quel sol) */
+body.carnaval #hud .help {
+  left: 50%;
+  right: auto;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gutter, 16px));
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  color: var(--ink);
+  text-shadow: none;
+  opacity: 0.92;
+  background: var(--grain), rgba(244, 234, 214, 0.88);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+}
+
+body.carnaval #coach {
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+body.carnaval #coach.urgent,
+body.carnaval #coach.go {
+  background: var(--grain), #ffd23f;
+}
+
+body.carnaval #coach.wait {
+  background: var(--grain), #ffa23d;
+}
+
+body.carnaval #coach.go {
+  background: var(--grain), #6fe08a;
+}
+
+/* ---------- Commandes tactiles : disques de carton peint ---------- */
+
+body.carnaval .action-btn {
+  font-family: "Segoe UI Black", "Arial Black", "Roboto Black", sans-serif;
+  border: 3px solid rgba(42, 26, 20, 0.9);
+  box-shadow: 3px 3px 0 rgba(42, 26, 20, 0.85), inset 0 3px 0 rgba(255, 255, 255, 0.25), inset 0 -4px 0 rgba(0, 0, 0, 0.2);
+  text-shadow: 0 2px 0 rgba(42, 26, 20, 0.8);
+  background-image: var(--grain), var(--strips);
+  background-blend-mode: normal;
+}
+
+body.carnaval .btn-dodge { background-color: rgba(63, 160, 92, 0.88); }
+body.carnaval .btn-punch { background-color: rgba(47, 91, 181, 0.85); }
+body.carnaval .btn-kick { background-color: rgba(210, 70, 50, 0.85); }
+body.carnaval .btn-guard { background-color: rgba(168, 132, 79, 0.85); }
+body.carnaval .btn-jump { background-color: rgba(120, 100, 80, 0.8); }
+body.carnaval .btn-special { background-color: rgba(138, 74, 208, 0.45); }
+body.carnaval .btn-super { background-color: rgba(201, 146, 30, 0.45); }
+body.carnaval .btn-special.ready { background-color: rgba(138, 74, 208, 0.9); }
+body.carnaval .btn-super.ready { background-color: rgba(242, 196, 64, 0.95); color: var(--ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
+
+body.carnaval .action-btn.down {
+  transform: translate(2px, 2px) scale(0.92);
+  box-shadow: 1px 1px 0 rgba(42, 26, 20, 0.85);
+}
+
+body.carnaval .stick-base {
+  background: rgba(244, 234, 214, 0.14);
+  border: 3px dashed rgba(244, 234, 214, 0.5);
+}
+
+body.carnaval .stick-knob {
+  background: var(--grain), rgba(244, 234, 214, 0.85);
+  border: 3px solid rgba(42, 26, 20, 0.85);
+  box-shadow: 2px 2px 0 rgba(42, 26, 20, 0.8);
+}
+
+body.carnaval #fullscreen {
+  color: var(--ink);
+  background: var(--grain), rgba(201, 164, 110, 0.85);
+  border: 2px solid var(--ink);
+}
+
+body.carnaval #rotate {
+  background: var(--grain), #2a1810;
+  color: var(--paper);
+}
+
+body.carnaval #rotate .phone {
+  border-color: var(--paper);
+}
+
+body.carnaval #net-lag {
+  color: var(--ink);
+  background: var(--grain), var(--paper);
+  border: 2px solid var(--ink);
+}
+
+/* Téléphone à l'horizontale : contours un peu plus fins, ombres plus courtes */
+@media (max-height: 500px) {
+  body.carnaval .overlay button { box-shadow: 3px 3px 0 var(--ink); border-width: 2px; }
+  body.carnaval .overlay h1.logo .letter {
+    text-shadow:
+      2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink),
+      0 3px 0 var(--ink), 3px 0 0 var(--ink), 1px 5px 0 #7a4422, 3px 7px 0 var(--ink);
+  }
+  body.carnaval #screen-title .subtitle { margin-top: 6px; padding: 2px 10px; }
+  body.carnaval #hud .track { height: 16px; }
+}

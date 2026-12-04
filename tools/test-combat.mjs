@@ -1750,6 +1750,204 @@ test('la photo transporte l’endurance et les feintes (et résiste aux données
   assert.deepEqual([g.stamina, g.exhausted, g.feints], [100, false, 0]);
 });
 
+console.log("Salon de l'Agriculture : le taureau");
+const Props = await server.ssrLoadModule('/src/game/props.js');
+// Lance un taureau dans le salon, avec a et b (immobiles, ou pilotés par `move`), et dit qui a été touché.
+// center : on force la bande à passer par le centre (là où est a).
+function bullRun(ax, az, bx, bz, { move = () => [NONE, NONE], center = false } = {}) {
+  const a = F.createFighter({ x: ax, z: az, facing: 0 }, NEUTRAL);
+  const b = F.createFighter({ x: bx, z: bz, facing: 0 }, NEUTRAL);
+  const props = Props.createProps();
+  props.reset('salon', true, [a, b]);
+  props.state.crates = [];
+  props.state.hazardTimer = 1;
+  const hits = new Set();
+  let hazard = null;
+  for (let i = 0; i < 200; i++) {
+    const h = props.state.hazards[0];
+    if (h && center) h.x = h.z = 0;
+    const [ia, ib] = move(h, a, b);
+    F.updateFighter(a, ia, dt, b);
+    F.updateFighter(b, ib, dt, a);
+    for (const e of props.update([a, b], [], true)) if (e.type === 'hazardHit') hits.add(e.fighter === a ? 'a' : 'b');
+    hazard ??= props.state.hazards[0] && { ...props.state.hazards[0] };
+    if (i > 5 && !props.state.hazards.length) break;
+    props.state.hazardTimer = 9999; // un seul taureau
+  }
+  return { hits, hazard, a, b };
+}
+test('le taureau traverse sur une bande qui passe près d’un combattant, après 1,5 s d’alerte', () => {
+  for (let k = 0; k < 30; k++) {
+    const { hazard } = bullRun(-3, 2, 4, -5);
+    assert.equal(hazard.kind, 'charge');
+    assert.equal(hazard.timer, 90 + Props.CHARGE.frames - 1); // (déjà un pas de jeu)
+    const dx = Math.sin(hazard.angle);
+    const dz = Math.cos(hazard.angle);
+    // (positions de départ : le taureau a pu les pousser ensuite)
+    const near = [[-3, 2], [4, -5]].some(([x, z]) => Math.abs((x - hazard.x) * dz - (z - hazard.z) * dx) < 1.8);
+    assert.ok(near, 'la bande passe loin des deux');
+  }
+});
+test('il renverse celui qui reste sur sa bande, pas celui qui est loin', () => {
+  for (let k = 0; k < 30; k++) {
+    const { hits } = bullRun(0, 0, 8.5, 8.5, { center: true });
+    assert.ok(hits.has('a'), 'a pas touché alors qu’il est sur la bande');
+    assert.ok(!hits.has('b'), 'b touché alors qu’il est loin');
+  }
+});
+test('s’écarter sur le côté pendant l’alerte suffit (ce que fait aussi l’ordi)', () => {
+  for (let k = 0; k < 30; k++) {
+    const { hits } = bullRun(0, 0, 8.5, 8.5, {
+      center: true,
+      // réagit 0,5 s après le début de l'alerte, en suivant hazardEscape
+      move: (h, a) => {
+        const away = h && h.timer < 90 + Props.CHARGE.frames - 30 ? Props.hazardEscape(h, a.pos.x, a.pos.z) : null;
+        return [away ? { moveX: away.x, moveZ: away.z } : NONE, NONE];
+      },
+    });
+    assert.ok(!hits.has('a'), 'touché alors qu’il s’est écarté à temps');
+  }
+});
+test('en ligne : la bande, sa direction et le taureau voyagent dans la photo', () => {
+  const props = Props.createProps();
+  props.state.hazards = [{ id: 3, kind: 'charge', angle: Math.PI / 2, x: 0, z: 2.5, timer: 70, radius: Props.CHARGE.reach, hit: [] }];
+  const copy = Props.createProps();
+  S.applyProps(copy.state, JSON.parse(JSON.stringify(S.serializeProps(props.state))));
+  const h = copy.state.hazards[0];
+  assert.deepEqual([h.kind, h.x, h.z, h.timer], ['charge', 0, 2.5, 70]);
+  assert.ok(Math.abs(h.angle - Math.PI / 2) < 0.01);
+  S.applyProps(copy.state, { h: [[4, 1, 2, 30, 1.3]] }); // ancien format : un objet qui tombe
+  assert.equal(copy.state.hazards[0].kind, undefined);
+});
+
+console.log("Perron de l'Élysée : la meute de photographes");
+// Fait venir les photographes à l'Élysée, avec a (au centre du cercle) et b, et dit ce qui arrive.
+function flashRun(ax, az, bx, bz, { move = () => [NONE, NONE] } = {}) {
+  const a = F.createFighter({ x: ax, z: az, facing: 0 }, NEUTRAL);
+  const b = F.createFighter({ x: bx, z: bz, facing: 0 }, NEUTRAL);
+  const props = Props.createProps();
+  props.reset('elysee', true, [a, b]);
+  props.state.crates = [];
+  props.state.hazardTimer = 1;
+  const out = { hits: new Set(), blocked: new Set(), flashAt: null, hazard: null, dizzyA: false, a, b };
+  for (let i = 0; i < 220; i++) {
+    const h = props.state.hazards[0];
+    if (h) [h.x, h.z] = [ax, az]; // le cercle tombe sur a
+    const [ia, ib] = move(h, a, b, i);
+    F.updateFighter(a, ia, dt, b);
+    F.updateFighter(b, ib, dt, a);
+    for (const e of props.update([a, b], [], true)) {
+      const who = e.fighter === a ? 'a' : 'b';
+      if (e.type === 'hazardHit') out.hits.add(who);
+      if (e.type === 'flashBlocked') out.blocked.add(who);
+      if (e.type === 'hazardFlash') {
+        out.flashAt = i;
+        out.dizzyA = null;
+      }
+    }
+    if (out.dizzyA === null) out.dizzyA = a.dizzy && a.state === 'hitstun';
+    out.hazard ??= props.state.hazards[0] && { ...props.state.hazards[0] };
+    if (i > 5 && !props.state.hazards.length) break;
+    props.state.hazardTimer = 9999; // une seule salve
+  }
+  return out;
+}
+test('les flashs partent 1,5 s après l’alerte et éblouissent celui qui est dans le cercle', () => {
+  const r = flashRun(0, 0, 8, 8);
+  assert.equal(r.hazard.kind, 'flash');
+  assert.equal(r.flashAt, 89); // comme les objets qui tombent : 1,5 s d'alerte (le 1er pas compte déjà)
+  assert.ok(r.hits.has('a') && !r.hits.has('b'));
+  assert.ok(r.dizzyA, 'a doit être étourdi (ébloui)');
+  assert.ok(r.a.health > 90, 'ça fait peu de dégâts');
+  assert.equal(r.a.state === 'knockdown', false);
+});
+test('en garde, les poings devant les yeux : pas ébloui', () => {
+  const r = flashRun(0, 0, 8, 8, { move: (h, a, b, i) => [i > 60 ? { ...NONE, guardHeld: true } : NONE, NONE] });
+  assert.ok(!r.hits.has('a'));
+  assert.ok(r.blocked.has('a'));
+  assert.ok(r.a.health === F.MAX_HEALTH);
+});
+test('sortir du cercle pendant l’alerte suffit (ce que fait aussi l’ordi)', () => {
+  const r = flashRun(0, 0, 8, 8, {
+    move: (h, a) => {
+      const away = h && h.timer < 90 + Props.FLASH.after - 30 ? Props.hazardEscape(h, a.pos.x, a.pos.z) : null;
+      return [away ? { moveX: away.x, moveZ: away.z } : NONE, NONE];
+    },
+  });
+  assert.ok(!r.hits.has('a'), 'ébloui alors qu’il est sorti du cercle');
+});
+test('en ligne : le cercle des photographes voyage dans la photo', () => {
+  const props = Props.createProps();
+  props.state.hazards = [{ id: 5, kind: 'flash', x: -3, z: 1.5, timer: 80, radius: Props.FLASH.radius }];
+  const copy = Props.createProps();
+  S.applyProps(copy.state, JSON.parse(JSON.stringify(S.serializeProps(props.state))));
+  const h = copy.state.hazards[0];
+  assert.deepEqual([h.kind, h.x, h.z, h.timer, h.radius], ['flash', -3, 1.5, 80, Props.FLASH.radius]);
+});
+
+console.log('Quai du métro : la rame sans arrêt');
+function trainRun(ax, az, bx, bz, { move = () => [NONE, NONE] } = {}) {
+  const a = F.createFighter({ x: ax, z: az, facing: 0 }, NEUTRAL);
+  const b = F.createFighter({ x: bx, z: bz, facing: 0 }, NEUTRAL);
+  const props = Props.createProps();
+  props.reset('metro', true, [a, b]);
+  props.state.crates = [];
+  props.state.hazardTimer = 1;
+  const out = { hits: new Set(), hazard: null, a, b, pushA: null };
+  for (let i = 0; i < 260; i++) {
+    const h = props.state.hazards[0];
+    const [ia, ib] = move(h, a, b);
+    F.updateFighter(a, ia, dt, b);
+    F.updateFighter(b, ib, dt, a);
+    for (const e of props.update([a, b], [], true)) {
+      if (e.type !== 'hazardHit') continue;
+      out.hits.add(e.fighter === a ? 'a' : 'b');
+      if (e.fighter === a) out.pushA = { ...a.vel };
+    }
+    out.hazard ??= props.state.hazards[0] && { ...props.state.hazards[0] };
+    if (i > 5 && !props.state.hazards.length) break;
+    props.state.hazardTimer = 9999; // une seule rame
+  }
+  return out;
+}
+test('la rame passe toujours le long du bord du quai, après 1,5 s d’alerte', () => {
+  for (let k = 0; k < 20; k++) {
+    const { hazard } = trainRun(-3, 2, 4, -5);
+    assert.equal(hazard.kind, 'train');
+    assert.equal(hazard.z, Props.TRAIN.laneZ);
+    assert.ok(Math.abs(Math.abs(hazard.angle) - Math.PI / 2) < 1e-9);
+    assert.equal(hazard.timer, 90 + Props.TRAIN.frames - 1);
+  }
+});
+test('son souffle renverse celui qui est près du bord (vers le quai, loin des voies), pas les autres', () => {
+  for (let k = 0; k < 20; k++) {
+    const r = trainRun(1, -9.2, 2, 0);
+    assert.ok(r.hits.has('a') && !r.hits.has('b'));
+    assert.ok(r.pushA.z > 0, 'il doit être poussé loin des voies');
+    assert.ok(['knockdown', 'free'].includes(r.a.state));
+  }
+});
+test('s’éloigner du bord pendant l’alerte suffit (ce que fait aussi l’ordi)', () => {
+  for (let k = 0; k < 20; k++) {
+    const r = trainRun(1, -9.4, 2, 0, {
+      move: (h, a) => {
+        const away = h && h.timer < 90 + Props.TRAIN.frames - 30 ? Props.hazardEscape(h, a.pos.x, a.pos.z) : null;
+        return [away ? { moveX: away.x, moveZ: away.z } : NONE, NONE];
+      },
+    });
+    assert.ok(!r.hits.has('a'), 'renversé alors qu’il s’est éloigné du bord');
+  }
+});
+test('en ligne : la rame et son sens voyagent dans la photo', () => {
+  const props = Props.createProps();
+  props.state.hazards = [{ id: 9, kind: 'train', angle: -Math.PI / 2, x: 0, z: Props.TRAIN.laneZ, timer: 100, radius: Props.TRAIN.reach, hit: [] }];
+  const copy = Props.createProps();
+  S.applyProps(copy.state, JSON.parse(JSON.stringify(S.serializeProps(props.state))));
+  const h = copy.state.hazards[0];
+  assert.deepEqual([h.kind, h.z, h.timer], ['train', Props.TRAIN.laneZ, 100]);
+  assert.ok(Math.abs(h.angle + Math.PI / 2) < 0.01);
+});
+
 console.log(`\n${passed} tests réussis`);
 await server.close();
 process.exit(process.exitCode ?? 0);

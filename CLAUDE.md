@@ -112,6 +112,26 @@ Plus tard : objets cassables, objets à ramasser comme armes, zones dangereuses 
 - Pour tester sur téléphone (même Wi-Fi) : utiliser l'adresse « Network » affichée par `npm run dev`.
 - Dans la console du navigateur, `window.__game` donne accès à l'état du jeu (pour les tests).
 
+### Mode test (retours mesurés de l'utilisateur)
+- **Seulement quand on décide ensemble de faire un test** : l'utilisateur ne veut pas d'enregistrement quand il joue
+  normalement. Claude donne un **protocole précis** (quoi jouer, combien de fois, ce qu'on mesure), l'utilisateur ouvre
+  `http://localhost:5173/?test=1` (le numéro = le protocole), joue, puis dit « c'est fait ».
+- Sans `?test` dans l'adresse, rien n'est enregistré. Marche seulement avec `npm run dev` (absent du jeu publié).
+- `src/dev/playtest.js` (« boîte noire ») : chaque coup de l'ordi (départ, moment de l'appui sur Esquive, direction,
+  résultat), les coups du joueur, l'endurance, les manches. **M** (ou bouton « Marquer » au doigt) = moment bizarre ou
+  frustrant (on garde les 4 s d'avant). Après chaque match : difficulté 1-5, fun 1-5, un mot.
+- Un fichier par match dans `logs/<session>/` (ignoré par git, ne quitte pas l'ordinateur ; sauvé par `vite.config.js`).
+- Analyse : `node tools/analyse-test.mjs` (dernière session), `<session>` ou `--toutes`. Compare avec les prédictions
+  des simulations (`PREDICTED`) : si l'écart est grand, recaler le joueur simulé de `tools/test-combat.mjs`.
+- Les temps de réaction sont comptés en temps de **jeu** (le ralenti de l'entraînement ne les fausse pas).
+- **Protocole 1, état des lieux** (valide aussi le lot 4) : PC, caméra télé, Macron, objets & dangers : non.
+  3 min d'Entraînement, puis 2 matchs contre le Député, puis 2 contre le Président.
+- `&joueur=nom` : quelqu'un d'autre joue (ses fichiers vont dans une session à part, `..._p2_nom`). Le rapport ajoute alors
+  une partie **Découverte** : temps dans les menus, « Comment jouer » lu ou non, à quel moment chaque commande est
+  trouvée (`premiers`), et ce qui n'a jamais été essayé.
+- **Protocole 2, découverte** (un ami qui n'a jamais joué) : `?test=2&joueur=ami`, on ne lui explique rien ; phase libre,
+  puis Entraînement 3 min, 2 matchs contre le Stagiaire, 1 contre le Député ; 3 questions à l'oral à la fin.
+
 ### Organisation du code
 ```
 index.html
@@ -229,7 +249,65 @@ Chaque étape donne quelque chose de jouable à tester.
       situations). L'ancien test utilisait l'ancienne taille de tête et ne voyait rien : **si les têtes changent de taille,
       mettre à jour `SIZES` dans `tools/test-combat.mjs`**. Contre un mur, la caméra est bloquée et peut cacher une
       partie de l'adversaire.
-    - 14e. Arènes et interface assorties.
+    - **14e. Arènes et interface assorties** (faite, **à tester et valider par l'utilisateur**). Le même réglage `GAME_STYLE`
+      choisit les arènes et l'interface ; `'toon'` remet les anciennes (`src/render/arenas/toon.js`).
+      - **Le Marché est retiré du jeu pour l'instant** (2026-12-04, demande de l'utilisateur, « juste pour alléger le jeu » ;
+        il pourra revenir). Son fichier est gardé mais n'est plus chargé (absent du jeu publié). Pour le remettre : voir le
+        commentaire au-dessus de `ARENAS` dans `src/render/arenas.js`. On peut encore le voir dans `decors.html?arene=marche`.
+      - Arènes : `src/render/arenas/marche.js` (place de village : mairie, église, façades et boutiques, étals avec ardoises
+        drôles, terrasse, fontaine, panneaux électoraux avec les 8 persos sur le même modèle, pigeons qui s'envolent),
+        `hemicycle.js` (gradins en fer à cheval avec députés, tribune, perchoir, tapisserie, verrière, lustres, feuilles qui
+        volent), `plateau.js` (mur d'écrans, bandeau d'infos, public sur gradins, caméras qui suivent le combat, projecteurs).
+        Décor sur 360° (la caméra épaule regarde partout) ; le public reste à plus de 12,6 m du centre.
+      - Outils communs : `arenas/kit.js` (pièces, panneaux peints sur une seule image, `bake()` qui fusionne tout en
+        quelques objets avec contour et léger tremblé « fait main »), `arenas/crowd.js` (public en santons à grosse tête,
+        ~19 objets pour toute la foule : regarde le combat, applaudit, saute quand ça cogne). Habillés comme de vrais
+        gens (demande de l'utilisateur, « on dirait qu'ils ont tous des gels ») : veste ou haut, pantalon sobre (ou jupe),
+        chaussures, mains ; un haut sombre = le plus souvent un costume (chemise, cravate, pantalon assorti). Par personne :
+        `suit`, `skirt`, `trousers`, `sit` (assis, y = hauteur du siège) ; par arène : `formal`, `skirts`. Les jambes ne
+        sont recalculées que quand la personne saute (~1,2 ms par image pour 400 spectateurs sur le PC). Ambiance : `scene.updateDecor()`,
+        l'excitation monte avec `shake()`. Matières papier `decor`, `cardboard`, `drape` dans `papier.js`.
+      - Atelier (dev) : `decors.html?arene=marche|hemicycle|plateau|salon|elysee|metro` (`&style=toon` = ancien, `&vue=libre` = souris) →
+        planche de 9 vues dans `photos/_decors<arène>.png`, avec triangles et temps d'affichage.
+      - Mesures (PC, 1920 × 918) : environ 200-240 k triangles par décor, 4,4 à 5,2 ms par image avec les 2 persos.
+        **Reste à tester sur un vrai téléphone.**
+      - Interface : `src/ui/carnaval.css` (tout sous `body.carnaval`) + `src/ui/carnival.js` (lettres du titre collées une
+        par une, filtres SVG « bords peints »). Boutons en carton peint découpé, cartes et fiches en papier avec ruban adhésif,
+        barres de vie en bandes de papier, chrono en médaille de carton, boutons tactiles en disques peints.
+    - **14f. Nouvelles arènes** (demandées par l'utilisateur, **une par une**, chacune testée avant la suivante) :
+      Salon de l'Agriculture → Perron de l'Élysée (danger : nuée de photographes qui éblouit) → quai de métro
+      « Assemblée nationale » (danger : la rame qui passe au bord) → 14 Juillet sur les Champs-Élysées (défilé, chevaux).
+      Seulement en style carnaval (pas de version `'toon'`).
+      - **Salon de l'Agriculture** (fait, **à tester et valider**) : `src/render/arenas/salon.js`. Ring en paille, stalles de
+        vaches qui suivent le combat des yeux, mascotte géante, moutons, cochons, poules, tracteur sur plateau tournant, stands
+        des régions, hall en tôle. ~260 k triangles, 3 à 9 ms par image sur le PC. `instanced()` (`kit.js`) : un modèle répété
+        en InstancedMesh, pour animer les têtes des bêtes.
+      - **Danger « charge »** : le taureau échappé traverse l'arène sur une bande signalée en rouge (flèches), au lieu d'un
+        cercle. `CHARGE`, `chargeProgress`, `hazardEscape` dans `props.js` ; dessin dans `propsView.js` ; l'ordi fuit sur le
+        côté (`hazardEscape`). Envoyé en ligne (`sync.js`), d'où `PREFIX` passé à `v4`. Son `moo`.
+      - Salon **validé** par l'utilisateur le 2026-12-03 (« ça va »), pas encore commité.
+      - **Perron de l'Élysée** (fait, **à tester et valider**) : `src/render/arenas/elysee.js`. Cour d'honneur en gravier, tapis
+        rouge du portail au perron, cordons de velours. Façade (colonnes, fronton « RF », marquise de verre), ministres sur le
+        perron (photo de famille), Garde républicaine, huissier, espace presse (caméras, escabeaux, flashs pendant le combat),
+        voitures officielles, orangers, portail sur la rue, toits de Paris et tour Eiffel au loin. `flag` et `waveFlags`
+        sont dans `kit.js`.
+      - **Danger « flash »** (la meute de photographes) : cercle rouge, les photographes accourent au bord le plus proche
+        (gauche, droite ou fond), puis la salve 1,5 s après : ébloui = étourdi 0,9 s, 3 de dégâts, sans chute. **En garde
+        (les poings devant les yeux), on est protégé** (« PAS DE PHOTO ! »), en l'air aussi. `FLASH` et `FLASH_HIT` dans
+        `props.js`, dessin `buildFlash` / `updateFlash` dans `propsView.js` (tout se déduit de la position et du temps :
+        rien de plus en ligne que le type, code 2 dans `sync.js`). Son `paparazzi`, effet `flash`.
+      - Élysée **validé** par l'utilisateur le 2026-12-03 (« Looks good, next »), pas encore commité.
+      - **Quai du métro « Assemblée nationale »** (fait, **validé** le 2026-12-04 : « Ouais ») : `src/render/arenas/metro.js`. Voûte de
+        carreaux blancs biseautés (`vaultGeometry`), quai en damier, bord du quai au fond de l'arène (z = -10,9), deux voies,
+        quai d'en face avec plaques émaillées, affiches qui se moquent de la politique **en général** (promesses, sondages,
+        langue de bois…), sièges colorés, couloirs de sortie peints, écrans « prochain train », plan, accordéoniste. Une rame
+        du décor s'arrête sur la voie d'en face toutes les 24 s. Plan de la station : `STATION`. **La voûte doit rester
+        grande** : la caméra télé recule jusqu'à ~20 m vers l'avant et monte à ~7,8 m (zoom 1,25), d'où le mur de devant à 24 m.
+      - **Danger « train »** : la bande le long du bord du quai s'allume (flèches = sens de la rame), les phares grandissent au
+        fond du tunnel, puis la rame passe sans s'arrêter ; son souffle renverse ceux qui sont dans la bande et les pousse
+        **vers le quai** (jamais vers les voies). Même mécanique que le taureau (`TRAIN`, `LANES` dans `props.js`) ; l'ordi
+        s'éloigne toujours du bord. Code 3 dans `sync.js`. Son `metro` (le bruit peut maintenant durer plus d'1 s et monter
+        doucement : `attack`). Sur téléphone, la rame passe en partie derrière les barres de vie (la bande rouge reste visible).
     Garde, esquives et coups forts des deux styles : voir l'étape 15. Planche des coups en style dessin animé :
     `corps.html?planche=coups&style=toon`.
     **Photos** : dans `photos/`, ignoré par git. Ne jamais les publier (dépôt public). Licences libres seulement.

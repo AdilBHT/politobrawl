@@ -11,6 +11,7 @@ import { KICK_STYLES, METERS, STAMINA } from '../fighters/moves.js';
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const num = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const clamp = (v, min, max) => Math.max(min, Math.min(max, num(v, min)));
+const HAZARD_KIND_CODE = { charge: 1, flash: 2, train: 3 }; // type de danger dans la photo (0 = objet qui tombe)
 
 // ---------- Combattants ----------
 
@@ -177,7 +178,7 @@ export function serializeProps(state) {
     on: state.enabled ? 1 : 0,
     c: state.crates.map((c) => [c.id, r3(c.x), r3(c.z), c.hp, c.shake]),
     p: state.pickups.map((p) => [p.id, p.kind, r3(p.x), r3(p.z), p.life]),
-    h: state.hazards.map((h) => [h.id, r3(h.x), r3(h.z), h.timer, h.radius]),
+    h: state.hazards.map((h) => [h.id, r3(h.x), r3(h.z), h.timer, h.radius, HAZARD_KIND_CODE[h.kind] ?? 0, r3(h.angle ?? 0)]),
   };
 }
 
@@ -191,7 +192,10 @@ export function applyProps(state, data) {
   state.pickups = (data.p || [])
     .filter((p) => PICKUP_KINDS.has(p[1]))
     .map(([id, kind, x, z, life]) => ({ id, kind, x: num(x), z: num(z), life: num(life) }));
-  state.hazards = (data.h || []).map(([id, x, z, timer, radius]) => ({ id, x: num(x), z: num(z), timer: num(timer), radius: num(radius, 1.3) }));
+  state.hazards = (data.h || []).map(([id, x, z, timer, radius, code, angle]) => ({
+    id, x: num(x), z: num(z), timer: num(timer), radius: num(radius, 1.3),
+    ...(code === 1 || code === 3 ? { kind: code === 1 ? 'charge' : 'train', angle: num(angle), hit: [] } : code === 2 ? { kind: 'flash' } : {}),
+  }));
 }
 
 // ---------- Commandes de l'invité (envoyées à l'hôte) ----------

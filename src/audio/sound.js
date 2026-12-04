@@ -67,7 +67,7 @@ export function createSound() {
   }
 
   // Un souffle filtré (impact, poussière, frottement d'air).
-  function noise({ filter = 'bandpass', from, to = from, q = 1, duration, volume = 0.3, delay = 0 }) {
+  function noise({ filter = 'bandpass', from, to = from, q = 1, duration, volume = 0.3, delay = 0, attack = 0.004 }) {
     const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
@@ -78,8 +78,9 @@ export function createSound() {
     f.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + duration);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(volume, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(volume, t + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    src.loop = duration > 0.45; // (le bruit enregistré dure 1 s)
     src.connect(f);
     f.connect(gain);
     gain.connect(master);
@@ -221,6 +222,32 @@ export function createSound() {
       tone({ type: 'square', from: 300, to: 150, duration: 0.6, volume: 0.15 });
     },
     // Tic des 5 dernières secondes
+    // Le taureau du Salon de l'Agriculture part au galop : meuglement grave + sabots
+    moo() {
+      tone({ type: 'sawtooth', from: 105, to: 150, duration: 0.35, volume: 0.1, attack: 0.06 });
+      tone({ type: 'sawtooth', from: 150, to: 90, duration: 0.7, volume: 0.1, delay: 0.3, attack: 0.04 });
+      tone({ type: 'triangle', from: 210, to: 180, duration: 0.9, volume: 0.06, attack: 0.08 });
+      for (let i = 0; i < 6; i++) noise({ filter: 'lowpass', from: 300, to: 90, duration: 0.09, volume: 0.35, delay: 0.15 + i * 0.12 });
+    },
+    // Les photographes de l'Élysée mitraillent : une rafale de déclics et de flashs qui sifflent
+    paparazzi() {
+      for (let i = 0; i < 9; i++) {
+        const d = i * 0.07 + Math.random() * 0.04;
+        noise({ filter: 'highpass', from: vary(3500, 0.2), duration: 0.03, volume: 0.32, delay: d });
+        noise({ filter: 'highpass', from: 2600, duration: 0.03, volume: 0.2, delay: d + 0.045 });
+        if (i % 3 === 0) tone({ type: 'sine', from: 2400, to: 5200, duration: 0.12, volume: 0.03, delay: d });
+      }
+    },
+    // La rame du métro qui passe sans s'arrêter : grondement qui monte, deux notes de klaxon,
+    // crissement des roues, puis le grondement qui s'éloigne
+    metro() {
+      noise({ filter: 'lowpass', from: 120, to: 420, duration: 0.7, volume: 0.45, attack: 0.5 });
+      noise({ filter: 'lowpass', from: 420, to: 80, duration: 1.2, volume: 0.4, delay: 0.7 });
+      tone({ type: 'square', from: 466, duration: 0.18, volume: 0.07, delay: 0.15 });
+      tone({ type: 'square', from: 370, duration: 0.3, volume: 0.07, delay: 0.34 });
+      tone({ type: 'sawtooth', from: 2600, to: 3100, duration: 0.5, volume: 0.025, delay: 0.55, attack: 0.08 });
+      for (let i = 0; i < 8; i++) noise({ filter: 'bandpass', from: 900, duration: 0.05, volume: 0.18, delay: 0.55 + i * 0.09 });
+    },
     tick() {
       tone({ type: 'square', from: 1200, duration: 0.04, volume: 0.06 });
     },

@@ -37,9 +37,11 @@ import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
 import { createCoach } from './ui/coach.js';
 import { createMenus } from './ui/menus.js';
+import { applyCarnivalUi } from './ui/carnival.js';
 import { setupFullscreen } from './ui/fullscreen.js';
 import { createSettings } from './ui/settings.js';
-import { randomArena } from './render/arenas.js';
+import { createPlaytest } from './dev/playtest.js';
+import { ARENAS, randomArena } from './render/arenas.js';
 import { createOnline, normalizeCode } from './net/online.js';
 import {
   serializeFighter,
@@ -60,12 +62,14 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // Pas de menu « clic droit / appui long » sur le jeu.
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 setupFullscreen();
+applyCarnivalUi(); // interface en carton peint (style carnaval)
 
 const view = createScene(document.getElementById('game'));
 view.setArena('hemicycle');
 const controls = createInput();
 const hud = createHud();
 const coach = createCoach(); // conseils du mode Entraînement
+const playtest = createPlaytest(); // mode test (seulement avec ?test dans l'adresse)
 
 const SPAWNS = [
   { x: -2.5, z: 0, facing: Math.PI / 2 },
@@ -217,6 +221,7 @@ const match = createMatch({
     game.koTarget = null;
   },
   onMatchOver(winner) {
+    playtest.matchOver(winner);
     if (game.mode === 'online') {
       emit('matchOver', winner);
       onlineMatchOver(winner);
@@ -292,6 +297,11 @@ const menus = createMenus({
     document.body.classList.toggle('training', mode === 'training');
     game.paused = false;
     game.inMatch = true;
+    playtest.startMatch({ mode, level: mode === 'training' ? null : opponentBrain?.level ?? level, p1, p2, arena }, player, rival, {
+      camera: mode === 'versus' ? 'tele' : settings.camera,
+      quality: settings.effectiveQuality,
+      gamepads: controls.gamepadNames(),
+    });
     if (isGuest()) {
       // L'invité ne fait pas tourner le match : il affiche ce que l'hôte envoie.
       resetFighter(player, SPAWNS[0]);
@@ -313,6 +323,7 @@ const menus = createMenus({
     game.paused = false;
   },
   onQuit() {
+    playtest.quit();
     game.paused = false;
     game.inMatch = false;
     controls.setMode('solo');
@@ -506,6 +517,18 @@ function handlePropEvent(e, replay = false) {
     case 'hazardWarn':
       sound.play('tick');
       break;
+    case 'hazardCharge':
+      sound.play(e.kind === 'train' ? 'metro' : 'moo');
+      view.shake(e.kind === 'train' ? 0.3 : 0.15);
+      break;
+    case 'hazardFlash':
+      effects.play('flash', e.x, e.z, e.radius);
+      sound.play('paparazzi');
+      view.shake(0.1);
+      break;
+    case 'flashBlocked':
+      hud.callout(e.fi === 1 ? 1 : 0, 'PAS DE PHOTO !');
+      break;
     case 'hazardImpact':
       effects.play('slam', e.x, e.z, e.radius);
       sound.play('slam');
@@ -632,6 +655,7 @@ function simulate(dt, p1Raw, p2Raw) {
   if (game.mode === 'training' && fighting) {
     coach.step(player, rival, playerInput.dodgePressed, inputYaw());
     rival.heavyDelay = coach.heavyDelay;
+    playtest.trainingLevel(coach.level);
   }
   // Petit son quand c'est le moment d'esquiver
   const cueOpen = game.cueSound && player.state !== 'dodge' && !!dodgeCue(player, rival)?.open;
@@ -640,6 +664,7 @@ function simulate(dt, p1Raw, p2Raw) {
 
   bufferInput(player, playerInput, dt, frozen);
   bufferInput(rival, rivalInput, dt, frozen);
+  if (game.mode !== 'online' && game.mode !== 'versus') playtest.frame(player, rival, playerInput, frozen, match);
 
   if (frozen) {
     if (game.superFreeze > 0) {
@@ -688,6 +713,7 @@ function simulate(dt, p1Raw, p2Raw) {
   // Les deux peuvent se toucher en même temps (coups simultanés).
   const rivalMove = rival.attack?.move; // (pour le coach : le coup peut s'arrêter à l'impact)
   const [e1, e2] = resolveExchange(player, rival);
+  playtest.contact(e1, e2, player);
   if (e1) {
     announce(e1, 0);
     if (e1.type === 'armor' && rivalMove?.isHeavy) coach.onArmor();
@@ -701,6 +727,7 @@ function simulate(dt, p1Raw, p2Raw) {
   // Ondes en vol
   for (const { event, attacker } of updateProjectiles(projectiles, fighters, dt)) {
     announce(event, attacker === player ? 0 : 1);
+    playtest.projectileHit(event, attacker === rival);
     hitstop = Math.max(hitstop, event.hitstop);
   }
   // Objets et dangers de l'arène
@@ -911,7 +938,7 @@ window.addEventListener('pagehide', () => {
 });
 
 function randomArenaOr(id) {
-  return ['hemicycle', 'plateau', 'marche'].includes(id) ? id : randomArena().id;
+  return ARENAS.some((a) => a.id === id) ? id : randomArena().id;
 }
 
 function stopOnlineMatch() {
@@ -1029,6 +1056,7 @@ function render(alpha) {
   }
   projectileView.update(projectiles, alpha);
   effects.update(dt, view.camera);
+  view.updateDecor(dt);
   propsView.update(props.state, now / 1000);
   hud.setHealth(player.health / MAX_HEALTH, rival.health / MAX_HEALTH);
   fighters.forEach((f, side) => {
