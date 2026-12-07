@@ -415,14 +415,17 @@ Chaque étape donne quelque chose de jouable à tester.
         code tourne sur l'ordinateur à `/__classement` (`server/d1-local.mjs` imite D1 avec le SQLite de Node ; voix dans
         `server/.local/`, ignoré par git). Tests : `node tools/test-classement.mjs`.
       - Jeu : `src/net/classement.js` (envoi, voix gardées sans connexion puis renvoyées, « tes voix » sur l'appareil).
-        `ADRESSE_EN_LIGNE` y est **vide** tant que le serveur n'est pas en ligne : le bouton « Classement » est alors caché
-        dans le jeu publié. Fin de match : `countVotes` (`main.js`) ; en ligne, l'hôte tire un numéro de match (`cle`) envoyé
+        `ADRESSE_EN_LIGNE` = adresse du serveur en ligne (vide = bouton « Classement » caché dans le jeu publié).
+        Fin de match : `countVotes` (`main.js`) ; en ligne, l'hôte tire un numéro de match (`cle`) envoyé
         à l'invité avec `start`, et les deux l'envoient au serveur.
       - Écrans (`menus.js`, `index.html`) : bouton « Classement » sur l'écran titre (avec qui est en tête), écran
         « Classement des voix » (onglets « Cette semaine » / « Depuis le début », % de victoires, élus passés, « Tu as
         apporté… »), ligne « +2 voix pour Attal ! 4ᵉ cette semaine, à 3 voix de… » après le match et dans le tableau du tournoi.
         Page « À propos » : ce qui est envoyé. Sur téléphone à l'horizontale : écran titre et classement sur deux colonnes.
-      - Reste : mise en ligne du serveur (compte Cloudflare à créer **par l'utilisateur**).
+      - ✅ **Serveur en ligne** (2026-12-07) : https://politobrawl-classement.politobrawl.workers.dev (compte Cloudflare de
+        l'utilisateur, sous-domaine `politobrawl.workers.dev`, base D1 `politobrawl`, secret `SEL` en place). Republier le
+        serveur après une modification de `worker.js` : `npx wrangler deploy` dans `server/` (déjà connecté sur ce PC).
+        Ne jamais envoyer de fausses voix au serveur en ligne : pour tester, utiliser `npm run dev` (serveur local).
     - **Mettre le classement en avant dès l'écran titre** (demandé le 2026-12-04, présidentielle en vue), **sans qu'il
       devienne tout le jeu** : l'utilisateur veut garder de la place pour d'autres idées (ex. un **mode Carrière** : partir petit
       politicien et monter). Maquette 2 validée, puis **branchée dans le jeu** (2026-12-04, **à tester et valider**).

@@ -8,7 +8,7 @@
 // Sans connexion, les voix sont gardées sur l'appareil et envoyées plus tard.
 
 // Adresse du compteur une fois en ligne (voir server/README.md). Vide = classement pas encore ouvert.
-const ADRESSE_EN_LIGNE = '';
+const ADRESSE_EN_LIGNE = 'https://politobrawl-classement.politobrawl.workers.dev';
 
 // Pendant `npm run dev`, le compteur tourne sur l'ordinateur (vite.config.js).
 const ADRESSE = import.meta.env.DEV ? '/__classement' : ADRESSE_EN_LIGNE;

@@ -3,10 +3,11 @@
 
 name = "politobrawl-classement"
 main = "worker.js"
+workers_dev = true
+preview_urls = false
 compatibility_date = "2026-12-01"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "politobrawl"
-# À remplacer par l'identifiant donné par : npx wrangler d1 create politobrawl
-database_id = "A-REMPLIR"
+database_id = "98d60e75-17a4-4b9a-a5b1-207056e1ce22"
