@@ -28,12 +28,12 @@ const makeFigure = (c) =>
 const fights = params.get('planche') === 'coups';
 const sheetName = (fights ? 'coups' : 'corps') + (toon ? 'toon' : '');
 
-const makeFighter = (speed = 0, state = 'free') => ({
-  state, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 10, attack: { comboStep: 1, arm: -1 },
+const makeFighter = (speed = 0, state = 'free', locked = false) => ({
+  state, locked, onGround: true, vel: { x: speed, y: 0, z: 0 }, dizzy: false, stateFrame: 10, attack: { comboStep: 1, arm: -1 },
   guardFlash: 0, parryFlash: false, dodge: null,
 });
-const pose = (fig, { char = null, t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, kick = null, leg = 1, dodge = null, stamina = 100, exhausted = false, react = null }) =>
-  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state), char, attack: { comboStep: 1, arm: -1, style: kick, leg }, dodge, stamina, exhausted, react, reactFrame: 3, stateFrame: frame ?? 10 }, {
+const pose = (fig, { char = null, t, speed = 0, runPhase = 0, celebrate = false, state, anim, frame = null, kick = null, leg = 1, dodge = null, stamina = 100, exhausted = false, react = null, locked = false }) =>
+  poseFigure(fig, { ...makeFighter(speed, anim ? 'attack' : state, locked), char, attack: { comboStep: 1, arm: -1, style: kick, leg }, dodge, stamina, exhausted, react, reactFrame: 3, stateFrame: frame ?? 10 }, {
     attacking: !!anim, anim, ext: 1, activeProgress: 0.5, move: frame !== null ? MOVES[anim] : { startup: -1, teleport: { frame: 0 } }, t, runPhase, celebrate,
   });
 
@@ -50,6 +50,8 @@ function drawSheet() {
   const camera = new THREE.OrthographicCamera(-width / 2, width / 2, height - 0.12, -0.12, 0.1, 20);
   // turn : rotation du perso (0 = de face, π/2 = de profil)
   const fightRows = [
+    { label: 'Face à face', turn: 0.9, t: 1, state: 'free', locked: true },
+    { label: 'Face à face (face)', turn: 0.25, t: 1.2, state: 'free', locked: true },
     { label: 'Garde', turn: 0.6, t: 1, state: 'block' },
     { label: 'Poing', turn: 1.1, t: 1, anim: 'punch' },
     { label: 'Garde (face)', turn: 0, t: 1, state: 'block' },
@@ -90,6 +92,8 @@ function drawSheet() {
     { label: 'Marche 2', turn: 1.2, t: 1, speed: 7, phase: 4.4 },
     { label: 'Marche de face', turn: 0, t: 1, speed: 7, phase: 1.35 },
     { label: 'Attente', turn: 0.35, t: 3, idle: true },
+    { label: 'Face à face', turn: 0.9, t: 1, state: 'free', locked: true },
+    { label: 'Face à face, en marchant', turn: 1.1, t: 1, speed: 3, phase: 1.35, state: 'free', locked: true },
     { label: 'Victoire', turn: 0, t: 0.95, celebrate: true },
   ];
   const rows = fights ? fightRows : bodyRows;

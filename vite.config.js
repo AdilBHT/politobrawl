@@ -110,11 +110,42 @@ function playtestSave() {
   };
 }
 
+// Classement mondial (étape 16) : pendant `npm run dev`, le compteur de voix tourne sur cet
+// ordinateur, à l'adresse /__classement (même code que le serveur en ligne : server/worker.js).
+// Les voix sont gardées dans server/.local/classement.sqlite (ignoré par git).
+function classementLocal() {
+  return {
+    name: 'classement-local',
+    apply: 'serve',
+    async configureServer(server) {
+      const { default: worker } = await import('./server/worker.js');
+      const { localD1 } = await import('./server/d1-local.mjs');
+      const env = { DB: localD1(fileURLToPath(new URL('./server/.local/classement.sqlite', import.meta.url))), SEL: 'local' };
+      server.middlewares.use('/__classement', async (req, res) => {
+        let body = '';
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 10_000) break;
+        }
+        const request = new Request(`http://localhost/__classement${req.url}`, {
+          method: req.method,
+          headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': req.socket.remoteAddress ?? '' },
+          body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
+        });
+        const response = await worker.fetch(request, env, null);
+        res.statusCode = response.status;
+        response.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(await response.text());
+      });
+    },
+  };
+}
+
 export default defineConfig({
   // Chemins relatifs : le jeu marche à la racine d'un site comme dans un sous-dossier
   // (GitHub Pages met le jeu dans https://pseudo.github.io/politobrawl/).
   base: './',
-  plugins: [atelierSave(), playtestSave()],
+  plugins: [atelierSave(), playtestSave(), classementLocal()],
   // (un match enregistré ne doit pas recharger la page)
   server: { watch: { ignored: ['**/logs/**'] } },
   build: {

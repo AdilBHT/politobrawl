@@ -60,26 +60,53 @@
     <!-- ================= MENUS ================= -->
 
     <!-- Écran titre -->
-    <section id="screen-title" class="overlay screen">
-      <div class="panel">
+    <section id="screen-title" class="overlay screen home">
+      <header class="home-top">
         <h1 class="logo">POLITO<span>BRAWL</span></h1>
-        <p class="subtitle">Le combat politique, au sens propre.</p>
-        <div class="choices column">
-          <button type="button" data-action="vs-cpu">Contre l'ordi</button>
-          <button type="button" data-action="tournament">Tournoi</button>
-          <button type="button" data-action="training" class="secondary">Entraînement</button>
-          <button type="button" data-action="versus">2 joueurs</button>
-          <button type="button" data-action="online">En ligne</button>
-          <button type="button" data-action="howto" class="secondary">Comment jouer</button>
-          <button type="button" data-action="options" class="secondary">Options</button>
+        <nav class="home-icons">
+          <button type="button" data-action="howto" class="icon secondary" aria-label="Comment jouer" title="Comment jouer">?</button>
+          <button type="button" data-action="options" class="icon secondary" aria-label="Options" title="Options">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.2 4.6.1-1.1-.1-1.1 2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.9-1.1L15.5 3h-4l-.4 2.6c-.7.3-1.3.6-1.9 1.1l-2.4-1-2 3.4 2 1.6-.1 1.1.1 1.1-2 1.6 2 3.4 2.4-1c.6.5 1.2.8 1.9 1.1l.4 2.6h4l.4-2.6c.7-.3 1.3-.6 1.9-1.1l2.4 1 2-3.4-2-1.6Z" /></svg>
+          </button>
+        </nav>
+      </header>
+      <!-- Étiquette sous le perso du plateau 3D (ex. : l'élu de la semaine) -->
+      <div class="home-star" id="home-star" hidden>
+        <div class="sash"><span id="home-star-sash"></span></div>
+        <div class="who"><b id="home-star-name"></b><small id="home-star-sub"></small></div>
+      </div>
+      <div class="home-side">
+        <!-- « À la une » : UN sujet du moment (le classement, ou autre chose plus tard) -->
+        <article class="une" id="une"></article>
+        <div class="home-actions">
+          <button type="button" data-action="play" class="cta" data-autofocus>Jouer</button>
+          <div class="more">
+            <button type="button" data-action="versus" class="m-versus">À deux</button>
+            <button type="button" data-action="online" class="m-online">En ligne</button>
+          </div>
         </div>
-        <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.</p>
-        <p class="version">v1.0</p>
+      </div>
+      <p class="disclaimer">Jeu satirique. Personnages caricaturés, aucun lien avec les personnes réelles.<span id="home-not-poll" hidden> Voix gagnées en jouant : classement du jeu, pas un sondage.</span> <span class="version">v1.0</span></p>
+      <footer class="ticker" aria-hidden="true">
+        <span class="live">En direct</span>
+        <div class="ticker-window"><div class="ticker-track" id="ticker"></div></div>
+      </footer>
+    </section>
+
+    <!-- « Jouer » : choix du mode -->
+    <section id="screen-modes" class="overlay screen side">
+      <div class="panel modes">
+        <h2>Jouer</h2>
+        <button type="button" data-action="vs-cpu" class="mode m-cpu" data-autofocus><b>Contre l'ordi</b><small id="mode-cpu-sub">Stagiaire, Député ou Président</small></button>
+        <button type="button" data-action="tournament" class="mode m-tour"><b>Tournoi</b><small>8 persos, 3 combats, un trophée</small></button>
+        <button type="button" class="mode m-career" disabled><b>Carrière</b><small>De conseiller municipal à l'Élysée</small><i class="soon">Bientôt</i></button>
+        <button type="button" data-action="training" class="mode m-train secondary"><b>Entraînement</b><small>Apprendre l'esquive, sans chrono</small></button>
+        <button type="button" class="back">Retour</button>
       </div>
     </section>
 
     <!-- Choix de la difficulté -->
-    <section id="screen-level" class="overlay screen">
+    <section id="screen-level" class="overlay screen side">
       <div class="panel">
         <h2>Choisis ton adversaire</h2>
         <div class="choices">
@@ -157,7 +184,7 @@
     </section>
 
     <!-- En ligne : créer ou rejoindre un salon -->
-    <section id="screen-online" class="overlay screen" data-part="choose">
+    <section id="screen-online" class="overlay screen side" data-part="choose">
       <div class="panel">
         <h2>Jouer en ligne</h2>
         <div class="online-part part-choose">
@@ -193,6 +220,7 @@
       <div class="panel wide">
         <h2 id="bracket-title">Tournoi</h2>
         <p class="subtitle" id="bracket-msg"></p>
+        <p class="result-votes" hidden></p>
         <div class="bracket" id="bracket"></div>
         <div class="choices row">
           <button type="button" data-action="tournament-fight" id="bracket-fight">Combattre !</button>
@@ -201,8 +229,35 @@
       </div>
     </section>
 
+    <!-- Classement mondial : les voix gagnées par chaque perso, tous joueurs confondus -->
+    <section id="screen-ranking" class="overlay screen side" data-tab="week">
+      <div class="panel wide board">
+        <div class="board-head">
+          <h2 id="ranking-title">Classement des voix</h2>
+          <div class="clock" id="ranking-clock"><small>Fin du scrutin</small><b class="countdown">–</b></div>
+        </div>
+        <p class="subtitle" id="ranking-sub">Dépouillement en cours…</p>
+        <div class="choices ranking-tabs">
+          <button type="button" data-action="ranking-week" class="secondary tab-week">Cette semaine</button>
+          <button type="button" data-action="ranking-total" class="secondary tab-total">Depuis le début</button>
+        </div>
+        <!-- Cette semaine (et dévoilement du lundi) : les barres qui montent -->
+        <div class="chart" id="ranking-chart"></div>
+        <!-- Depuis le début : la liste -->
+        <ol class="ranking" id="ranking-list"></ol>
+        <p class="ranking-elected" id="ranking-elected" hidden></p>
+        <p class="ranking-mine" id="ranking-mine" hidden></p>
+        <p class="ranking-rules">Une victoire contre le Député rapporte <b>1 voix</b>, contre le Président <b>2</b>, en ligne <b>3</b>. Le % = part des matchs gagnés.
+        Pour rire : ce classement ne mesure rien de réel.</p>
+        <div class="ranking-actions">
+          <button type="button" data-action="vs-cpu" class="cta small">Fais gagner ton candidat</button>
+          <button type="button" data-action="ranking-close" class="back-link" id="ranking-close">Retour</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Options -->
-    <section id="screen-options" class="overlay screen">
+    <section id="screen-options" class="overlay screen side">
       <div class="panel">
         <h2>Options</h2>
         <div class="volume-row">
@@ -237,6 +292,9 @@
             <p>Aucun compte, aucune publicité, aucun traceur. Tes réglages restent dans ton navigateur.
             En ligne, la mise en relation passe par le service gratuit PeerJS : il voit, comme ton adversaire,
             l'adresse internet (IP) de ton appareil — rien d'autre.</p>
+            <p>Classement : à la fin d'un match qui compte, le jeu envoie ton perso, celui de l'adversaire, le niveau
+            et le résultat, avec un numéro tiré au hasard propre à ton appareil (pour limiter la triche). Ton adresse
+            IP n'est jamais gardée telle quelle : seulement brouillée, et effacée au bout d'un jour.</p>
           </div>
           <div>
             <h3>Fabriqué avec</h3>
@@ -310,6 +368,7 @@
     <section id="screen-result" class="overlay screen">
       <div class="panel">
         <h1 class="result-title"></h1>
+        <p class="result-votes" hidden></p>
         <div class="choices column">
           <button type="button" data-action="rematch">Revanche</button>
           <button type="button" data-action="change-character" class="secondary">Changer de combattant</button>

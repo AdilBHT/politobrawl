@@ -276,8 +276,8 @@ Chaque étape donne quelque chose de jouable à tester.
         barres de vie en bandes de papier, chrono en médaille de carton, boutons tactiles en disques peints.
     - **14f. Nouvelles arènes** (demandées par l'utilisateur, **une par une**, chacune testée avant la suivante) :
       Salon de l'Agriculture → Perron de l'Élysée (danger : nuée de photographes qui éblouit) → quai de métro
-      « Assemblée nationale » (danger : la rame qui passe au bord) → 14 Juillet sur les Champs-Élysées (défilé, chevaux).
-      Seulement en style carnaval (pas de version `'toon'`).
+      « Assemblée nationale » (danger : la rame qui passe au bord). **Le 14 Juillet est abandonné** (2026-12-04 : l'utilisateur
+      ne veut plus ajouter d'arène). Seulement en style carnaval (pas de version `'toon'`).
       - **Salon de l'Agriculture** (fait, **à tester et valider**) : `src/render/arenas/salon.js`. Ring en paille, stalles de
         vaches qui suivent le combat des yeux, mascotte géante, moutons, cochons, poules, tracteur sur plateau tournant, stands
         des régions, hall en tôle. ~260 k triangles, 3 à 9 ms par image sur le PC. `instanced()` (`kit.js`) : un modèle répété
@@ -398,3 +398,67 @@ Chaque étape donne quelque chose de jouable à tester.
         (esquive et contre), Député 99 → 98 %, Président 94 → 86 %. Persos : 43-56 % de victoires (100 matchs par paire).
       - À savoir : sur téléphone, la fiche du perso est sous les cartes, et toucher une carte choisit tout de suite le perso.
         On ne peut donc pas lire chaque fiche avant de choisir (ce n'est pas nouveau).
+16. **Classement mondial des persos** (en cours, demandé le 2026-12-04). Chaque victoire rapporte des **voix** au perso joué,
+    additionnées pour tous les joueurs du monde. Décisions de l'utilisateur :
+    - **Seulement des voix en plus** : le perdant ne perd rien (un -1 pousserait à jouer *contre* une personne réelle). Les
+      défaites sont comptées à part, pour afficher le **% de victoires**.
+    - **Seulement les vrais matchs** (match complet) : contre le Député = 1 voix, le Président = 2, un humain en ligne = 3.
+      Rien pour le Stagiaire, l'Entraînement ni le 2 joueurs sur le même écran. Le tournoi suit la même règle.
+    - **Semaine + total** : écran principal = la semaine en cours (remise à zéro le lundi à 0 h, heure de Paris, « l'élu de la
+      semaine »), onglet = total depuis le début + élus des semaines passées.
+    - Le classement est forcément en ligne (un compteur partagé), mais les combats peuvent rester en solo.
+    - **Triche** : impossible à empêcher à 100 % (le jeu tourne chez le joueur). On la limite : plafond par appareil et par
+      adresse IP (brouillée, jamais gardée en clair), un match en ligne ne compte que si **les deux joueurs** envoient le même résultat.
+    - **Fait** (2026-12-04, **à tester et valider**, pas encore en ligne) :
+      - Serveur : `server/worker.js` (Cloudflare Workers + base D1 ; `GET /classement`, `POST /voix`), `server/schema.sql`,
+        `server/wrangler.toml`, mode d'emploi de la mise en ligne dans `server/README.md`. Pendant `npm run dev`, le même
+        code tourne sur l'ordinateur à `/__classement` (`server/d1-local.mjs` imite D1 avec le SQLite de Node ; voix dans
+        `server/.local/`, ignoré par git). Tests : `node tools/test-classement.mjs`.
+      - Jeu : `src/net/classement.js` (envoi, voix gardées sans connexion puis renvoyées, « tes voix » sur l'appareil).
+        `ADRESSE_EN_LIGNE` y est **vide** tant que le serveur n'est pas en ligne : le bouton « Classement » est alors caché
+        dans le jeu publié. Fin de match : `countVotes` (`main.js`) ; en ligne, l'hôte tire un numéro de match (`cle`) envoyé
+        à l'invité avec `start`, et les deux l'envoient au serveur.
+      - Écrans (`menus.js`, `index.html`) : bouton « Classement » sur l'écran titre (avec qui est en tête), écran
+        « Classement des voix » (onglets « Cette semaine » / « Depuis le début », % de victoires, élus passés, « Tu as
+        apporté… »), ligne « +2 voix pour Attal ! 4ᵉ cette semaine, à 3 voix de… » après le match et dans le tableau du tournoi.
+        Page « À propos » : ce qui est envoyé. Sur téléphone à l'horizontale : écran titre et classement sur deux colonnes.
+      - Reste : mise en ligne du serveur (compte Cloudflare à créer **par l'utilisateur**).
+    - **Mettre le classement en avant dès l'écran titre** (demandé le 2026-12-04, présidentielle en vue), **sans qu'il
+      devienne tout le jeu** : l'utilisateur veut garder de la place pour d'autres idées (ex. un **mode Carrière** : partir petit
+      politicien et monter). Maquette 2 validée, puis **branchée dans le jeu** (2026-12-04, **à tester et valider**).
+      La maquette reste dans `soiree.html` (dev seulement).
+      - Écran titre (`#screen-title.home`, `menus.js` : `renderHome`, `renderUne`, `renderTicker`) : Plateau Télé en 3D avec
+        le perso « du moment » à gauche (`src/render/menuStage.js` : figurine, confettis, caméra décalée par `setViewOffset`),
+        gros bouton **Jouer** (ouvre `#screen-modes` : Contre l'ordi, Tournoi, Entraînement, Carrière grisée « Bientôt »),
+        « À deux », « En ligne », icônes « ? » et Options, bandeau « en direct » (classement, trophées, astuces).
+      - Le perso du moment = **l'élu de la semaine passée** (`lastElected` : `elus[0]` si c'est bien la semaine d'avant), en
+        pose de victoire avec écharpe tricolore ; sinon les 8 passent à tour de rôle. Le plateau s'efface pendant le choix du
+        perso, de l'arène et en match (`setStage` dans `main.js`, `fighterView.setVisible`).
+      - Case **« À la une »** : UN sujet. Classement ouvert = podium de la semaine, compte à rebours, duel serré, « Voir le
+        classement » ; classement fermé (jeu publié tant que le serveur n'est pas en ligne) = le tournoi et ses trophées.
+      - Écrans « sur le côté » (`.overlay.side` : Jouer, adversaire, classement, en ligne, options) : panneau en papier à
+        droite, le perso reste visible. Les grands écrans (2 joueurs, comment jouer, tournoi…) restent au centre.
+      - Classement (`#screen-ranking`, `renderRanking`) : « Cette semaine » = barres qui montent, « Depuis le début » = liste.
+      - **Dévoilement du lundi** : au 1er lancement après lundi 0 h, « Les résultats sont tombés ! » (résultats de la semaine
+        passée, le 1er en dernier, averse de confettis). Mémorisé dans `politobrawl.resultatsVus` ; jamais au tout 1er
+        lancement, ni avec `?salon` ou `?test`. Le serveur renvoie pour cela `semaineDerniere` (`server/worker.js`).
+      - Dev seulement (fausses voix, `src/dev/fakeClassement.js`) : `?demo=classement`, `?demo=lundi` (dévoilement forcé),
+        `?demo=vide` (personne n'a voté cette semaine), `?demo=ferme` (comme le jeu publié, classement fermé).
+      - Règles : jamais « sondage » ni « intentions de vote » (mention « classement du jeu, pas un sondage », toujours
+        visible) ; même mise en scène pour tous ; idée à décider : figer le classement le week-end du vote.
+      - Navigation au clavier : flèches = bouton suivant / précédent (comme les autres menus, pas en grille).
+17. **Mise en scène** (en cours, demandée le 2026-12-04 après comparaison avec le jeu italien : ses menus, l'entrée des
+    persos, la façon de se tenir). Pistes listées : A posture, B lumière et ciel, C caméra, D entrée des persos avant le
+    combat, E écran de choix « VS », F silhouette (mains, chaussures), G visages plus vivants, H bulles BD à l'impact.
+    L'utilisateur a choisi **A + C** d'abord. Seul le dessin change : aucune règle du combat.
+    - **A. Posture face à face** (faite, **à tester et valider**) : près de l'adversaire (`f.locked`), garde de boxeur (pied
+      gauche devant, genoux fléchis, épaule tournée vers lui, poings au menton, petit rebond), y compris en marchant ; plus de
+      geste d'attente (bras croisés…) dans ce cas. `poseStance` et `DEFAULT_FIGHT` (`fightPoses.js`), appelé par `poseBody`
+      (`motion.js`) ; réglages par perso : `fight` dans `bodies.js`. Les poings restent **écartés et sous le visage**, pour ne
+      pas confondre avec la garde (bouton), où ils couvrent le visage. Planches : lignes « Face à face » de `corps.html`
+      et `corps.html?planche=coups`.
+    - **C. Caméra télé** (faite, **à tester et valider**) : plus proche et plus basse (17° au lieu de 26°), elle monte
+      toute seule jusqu'à 34° quand l'un passe derrière l'autre (`TV`, `tvPose`, `tvRaise` dans `cameraMath.js`). Têtes
+      cachées à plus de 50 % (de près) : 270 situations avant, 143 après ; persos ~12 % plus gros ; aucune tête hors de
+      l'image (test « caméra télé » dans `tools/test-combat.mjs`). Elle suit 75 % du mouvement vers l'avant (60 % avant :
+      celui de devant sortait de l'image) et ne recule jamais au-delà de z = 17 m. Comparaison : `photos/_camcompare.png`.

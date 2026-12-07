@@ -1194,6 +1194,57 @@ test('caméra épaule : on voit toujours les deux combattants, et notre tête ne
   assert.equal(problems.length, 0, `${problems.length} problèmes ${JSON.stringify(kinds)} : ${problems.slice(0, 6).join(' | ')}`);
 });
 
+test('caméra télé : têtes toujours dans l’image, et l’un cache l’autre moins souvent qu’avec l’ancienne caméra', () => {
+  // Mêmes têtes que ci-dessus. L'ancienne caméra (fixe, inclinée de 26°) cachait une tête à plus
+  // de 50 % dans 270 situations de près ; la nouvelle descend plus bas, mais monte quand il le faut.
+  const SIZES = {
+    lepen: { y: 1.61, r: 0.55, top: 2.15 },
+    bardella: { y: 1.9, r: 0.32, top: 2.38 },
+    macron: { y: 1.73, r: 0.45, top: 2.27 },
+    attal: { y: 1.54, r: 0.37, top: 2.11 },
+  };
+  const duels = [['lepen', 'attal'], ['bardella', 'attal'], ['macron', 'macron'], ['attal', 'bardella'], ['lepen', 'lepen']];
+  const zoomOf = (d) => Math.max(0.66, Math.min(1.25, 0.66 + (d - 1.5) * 0.09)); // comme dans main.js
+  let hidden = 0;
+  let checked = 0;
+  const problems = [];
+  for (const aspect of [16 / 9, 812 / 375]) {
+    const cam = new THREE.PerspectiveCamera(50, aspect, 0.1, 200);
+    const base = aspect > 2 ? 0.8 : 1; // téléphone à l'horizontale : plus près (scene.js)
+    for (const [a_, b_] of duels) for (const [mx, mz] of [[0, 0], [6, 0], [0, -8], [0, 8], [-7, 7]]) for (const dist of [1, 1.4, 2, 3, 5, 8]) {
+      for (let k = 0; k < 24; k++) {
+        const ang = (k / 24) * Math.PI * 2;
+        const a = { x: mx - (Math.sin(ang) * dist) / 2, z: mz - (Math.cos(ang) * dist) / 2 };
+        const b = { x: mx + (Math.sin(ang) * dist) / 2, z: mz + (Math.cos(ang) * dist) / 2 };
+        if ([a, b].some((p) => Math.abs(p.x) > 9.5 || Math.abs(p.z) > 9.5)) continue;
+        checked++;
+        const pose = Cam.tvPose({ x: mx, z: mz }, zoomOf(dist) * base, Cam.tvRaise(a, b));
+        cam.position.set(pose.position.x, pose.position.y, pose.position.z);
+        cam.lookAt(pose.target.x, pose.target.y, pose.target.z);
+        cam.updateMatrixWorld(true);
+        const sizes = [SIZES[a_], SIZES[b_]];
+        const name = `${a_} contre ${b_}, (${mx}, ${mz}) distance ${dist}, angle ${k * 15}°, écran ${aspect.toFixed(1)}`;
+        [a, b].forEach((p, i) => {
+          const v = new THREE.Vector3(p.x, sizes[i].top, p.z).project(cam);
+          if (Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) problems.push(`${name} : tête hors de l'image`);
+        });
+        if (dist > 3) continue;
+        const heads = [a, b].map((p, i) => {
+          const c = new THREE.Vector3(p.x, sizes[i].y, p.z);
+          const d = c.distanceTo(cam.position);
+          return { dir: c.clone().sub(cam.position).normalize(), size: Math.asin(sizes[i].r / d), d };
+        });
+        const back = heads[0].d > heads[1].d ? heads[0] : heads[1];
+        const overlap = heads[0].size + heads[1].size - heads[0].dir.angleTo(heads[1].dir);
+        if (overlap > back.size) hidden++; // plus de la moitié de la tête de derrière
+      }
+    }
+  }
+  console.log(`         ${checked} situations vérifiées, tête cachée à plus de 50 % : ${hidden} (ancienne caméra : 270)`);
+  assert.equal(problems.length, 0, `${problems.length} problèmes : ${problems.slice(0, 6).join(' | ')}`);
+  assert.ok(hidden <= 160, `tête cachée dans ${hidden} situations`);
+});
+
 console.log('Réactions aux coups');
 test('la tête part dans le sens du coup', () => {
   // un poing du bras droit (-1) pousse la tête vers la droite de la cible (-1), et l'inverse

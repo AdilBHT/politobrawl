@@ -10,3 +10,8 @@ photos/
 
 # Mode test : parties enregistrées pour l'analyse (restent sur cet ordinateur)
 logs/
+
+# Classement : voix enregistrées en local pendant npm run dev
+server/.local/
+# Outils Cloudflare (mise en ligne du classement)
+.wrangler/

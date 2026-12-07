@@ -6,7 +6,7 @@
 // écarté du corps. Buste : x positif = penché en avant. Cou : x négatif = menton levé.
 // Réglages de chacun : src/fighters/bodies.js
 
-import { sideSteps } from './fightPoses.js';
+import { DEFAULT_FIGHT, poseStance, sideSteps } from './fightPoses.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => {
@@ -219,6 +219,8 @@ export function poseBody(fig, f, ctx) {
   const speed = Math.hypot(f.vel.x, f.vel.z);
   const standing = f.state === 'free' && f.onGround && !ctx.celebrate;
   const moving = standing && speed > 0.5;
+  // Face à l'adversaire : garde de boxeur (voir poseStance), pas de geste d'attente
+  const fighting = standing && f.locked;
 
   // --- Marche ---
   if (moving) {
@@ -249,6 +251,10 @@ export function poseBody(fig, f, ctx) {
     fig.hips.position.y = fig.hipY - 0.03 + step * 0.05 * gait.bounce * s;
     // Les chevilles gardent les pieds plus à plat
     for (const l of fig.legs) l.foot.rotation.x = -(l.hip.rotation.x + l.knee.rotation.x) * 0.65;
+    if (fighting) {
+      fig.torso.rotation.y *= 0.4; // en garde, les épaules tournent moins
+      poseStance(fig, t, s);
+    }
     plantFeet(fig, gait.sink);
     if (gait.hop) lift(fig, step * gait.hop * s);
   }
@@ -256,7 +262,12 @@ export function poseBody(fig, f, ctx) {
   // --- Attente ---
   // Au bout d'une seconde sans bouger, le perso fait son geste habituel par moments
   // (il revient en garde entre deux).
-  if (standing && !moving) {
+  if (fighting && !moving) {
+    poseStance(fig, t, 0);
+    plantFeet(fig);
+    if (posture.hop) lift(fig, Math.abs(Math.sin(t * 6)) * posture.hop);
+    fig.idleSince = null;
+  } else if (standing && !moving) {
     plantFeet(fig);
     if (posture.hop) lift(fig, Math.abs(Math.sin(t * 6)) * posture.hop);
     fig.idleSince ??= t;
@@ -280,6 +291,7 @@ export function createMotion(body = {}) {
   return {
     posture: { ...DEFAULT_POSTURE, ...body.posture },
     gait: { ...DEFAULT_GAIT, ...body.gait },
+    fight: { ...DEFAULT_FIGHT, ...body.fight },
     idle: body.idle ?? 'talk',
     win: body.win ?? 'triumph',
   };

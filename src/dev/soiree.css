@@ -1,0 +1,480 @@
+/* Maquette de l'écran titre « À la une » (dev seulement, voir soiree.html).
+   S'appuie sur carnaval.css (carton peint, papier collé) : mêmes couleurs, mêmes bords. */
+
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+#game { position: fixed; inset: 0; }
+#game canvas { width: 100%; height: 100%; display: block; }
+
+body.carnaval .overlay.soiree {
+  /* grand tableau : hauteur de la barre du 1er (suit la hauteur de l'écran) et taille des têtes */
+  --barmax: clamp(80px, calc(100vh - 520px), 220px);
+  --hs: 62px;
+  display: grid;
+  grid-template-columns: 1fr minmax(440px, 47%);
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-areas:
+    'top part'
+    'elected part'
+    'fine fine'
+    'ticker ticker';
+  gap: 8px 26px;
+  overflow: hidden;
+  padding-bottom: 0;
+  /* on assombrit un peu la droite, pour que les panneaux se lisent bien */
+  background:
+    linear-gradient(90deg, rgba(20, 10, 6, 0) 35%, rgba(20, 10, 6, 0.45) 75%),
+    linear-gradient(rgba(20, 10, 6, 0.35), rgba(20, 10, 6, 0) 22%, rgba(20, 10, 6, 0) 70%, rgba(20, 10, 6, 0.6));
+}
+
+/* un seul écran à la fois */
+.soiree .screen-part {
+  grid-area: part;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-height: 0;
+}
+body[data-screen='title'] .soiree [data-screen='title'],
+body[data-screen='results'] .soiree [data-screen='results'],
+body[data-screen='modes'] .soiree [data-screen='modes'] { display: flex; animation: slide-in 0.25s ease-out; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(30px); } }
+
+/* ---------- En haut : logo et icônes ---------- */
+.soiree .top { grid-area: top; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+body.carnaval .soiree h1.logo {
+  justify-content: flex-start;
+  font-size: clamp(30px, 4vw, 58px);
+  margin: 0;
+  line-height: 1;
+}
+.soiree .corner { display: flex; gap: 10px; }
+body.carnaval .soiree .icon {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50% 46% 52% 48% / 48% 53% 47% 52%;
+  font-size: 24px;
+  display: grid;
+  place-items: center;
+}
+.soiree .icon svg { width: 26px; height: 26px; fill: var(--ink); }
+
+/* ---------- L'étiquette sous le perso (sa figurine est dans la scène 3D) ---------- */
+.soiree .elected {
+  grid-area: elected;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 6px;
+  transform: translateX(-6%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.soiree .elected[hidden],
+body[data-screen='modes'] .soiree .elected { display: none; }
+body.crowned .soiree .elected,
+.soiree .elected.waiting { animation: stamp 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+@keyframes stamp {
+  0% { opacity: 0; transform: translateX(-6%) scale(1.6) rotate(-6deg); }
+  100% { opacity: 1; transform: translateX(-6%) scale(1) rotate(0); }
+}
+/* l'écharpe tricolore, en bande de papier */
+.soiree .sash {
+  padding: 5px 30px;
+  background: linear-gradient(90deg, var(--blue) 0 33.3%, #fffaf0 33.3% 66.6%, var(--red) 66.6%);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(-2deg);
+  filter: url(#rough);
+}
+.soiree .sash span {
+  font: 900 15px "Arial Black", "Segoe UI Black", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink);
+  text-shadow: 0 0 6px #fffaf0, 0 0 3px #fffaf0, 0 0 2px #fffaf0;
+}
+.soiree .who {
+  margin-top: -4px;
+  padding: 8px 22px 6px;
+  text-align: center;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(1deg);
+}
+.soiree .who b { display: block; font: 900 30px "Arial Black", "Segoe UI Black", sans-serif; line-height: 1.05; }
+.soiree .who small { display: block; font-weight: 800; font-size: 16px; color: #8a5a10; }
+.soiree .elected.waiting .who b { font-size: 20px; }
+.soiree .elected.waiting .who small { font-size: 13px; color: var(--ink); max-width: 300px; }
+
+/* ---------- Panneaux en papier (case « À la une », grand tableau, choix du mode) ---------- */
+.soiree .une,
+.soiree .board,
+.soiree .modes {
+  position: relative;
+  padding: 12px 18px 12px;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut);
+  box-shadow: 6px 6px 0 var(--ink);
+  transform: rotate(-0.6deg);
+}
+.soiree .tape {
+  position: absolute;
+  top: -12px;
+  width: 90px;
+  height: 24px;
+  background: rgba(240, 225, 170, 0.75);
+  border: 1px solid rgba(120, 90, 40, 0.3);
+}
+.soiree .tape.t1 { left: 22px; transform: rotate(-8deg); }
+.soiree .tape.t2 { right: 22px; transform: rotate(7deg); }
+
+/* la médaille de carton du compte à rebours */
+.soiree .clock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 14px;
+  color: #fffaf0;
+  background: var(--grain), var(--strips), var(--ink);
+  border: 3px solid var(--gold);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 rgba(42, 26, 20, 0.6);
+  transform: rotate(2deg);
+}
+.soiree .clock small { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); }
+.soiree .clock b { font: 900 19px "Arial Black", "Segoe UI Black", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soiree .clock.mini { padding: 3px 10px; border-width: 2px; }
+.soiree .clock.mini small { font-size: 9px; }
+.soiree .clock.mini b { font-size: 15px; }
+.soiree .clock.hurry { border-color: var(--red); animation: hurry 1s ease-in-out infinite; }
+@keyframes hurry { 50% { transform: rotate(2deg) scale(1.06); } }
+
+/* les têtes (photos 3D), avec une pastille de couleur en attendant */
+.soiree .headimg { display: grid; place-items: end center; width: var(--size, 56px); height: var(--size, 56px); }
+.soiree .headimg img { width: 128%; height: 128%; object-fit: contain; filter: drop-shadow(2px 3px 0 rgba(42, 26, 20, 0.45)); }
+.soiree .headimg .dot { width: 60%; height: 60%; margin-bottom: 8%; border-radius: 50%; background: var(--c); border: 3px solid var(--ink); }
+.soiree .headimg.mystery {
+  place-items: center;
+  font: 900 26px "Arial Black", sans-serif;
+  color: var(--paper);
+  background: rgba(42, 26, 20, 0.25);
+  border: 3px dashed var(--ink);
+  border-radius: 50%;
+  width: calc(var(--size, 56px) * 0.8);
+  height: calc(var(--size, 56px) * 0.8);
+}
+
+/* ---------- 1. La case « À la une » ---------- */
+.soiree .une { padding-top: 16px; }
+.soiree .tag {
+  position: absolute;
+  top: -14px;
+  left: 16px;
+  padding: 3px 14px;
+  font: 900 14px "Arial Black", "Segoe UI Black", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #fff;
+  background: var(--red);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-3deg);
+}
+.soiree .une-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.soiree .une h3 {
+  margin: 0;
+  font: 900 clamp(19px, 2vw, 26px) "Arial Black", "Segoe UI Black", sans-serif;
+  color: var(--ink);
+  text-shadow: none;
+}
+.soiree .une-body { display: flex; align-items: flex-end; gap: 18px; margin-top: 8px; }
+.soiree .une-side { flex: 1; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.soiree .une-side p { margin: 0; font-weight: 700; font-size: 15px; line-height: 1.3; }
+body.carnaval .soiree .see { padding: 8px 18px; font-size: 16px; background: var(--grain), var(--strips), var(--blue); }
+
+/* le podium : 2ᵉ, 1ᵉʳ, 3ᵉ */
+.soiree .podium { display: flex; align-items: flex-end; gap: 4px; flex: none; }
+.soiree .step { display: flex; flex-direction: column; align-items: center; width: 84px; --size: 58px; }
+.soiree .step.s1 { --size: 70px; }
+.soiree .step .block {
+  position: relative;
+  z-index: 1; /* la marche passe devant les épaules */
+  width: 100%;
+  margin-top: -10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 2px;
+  border: 3px solid var(--ink);
+  border-radius: 6px 8px 0 0;
+  background: var(--grain), var(--strips), #c9c2b5;
+}
+.soiree .step .block b { font: 900 20px "Arial Black", sans-serif; line-height: 1; }
+.soiree .step .block small { font-size: 11px; font-weight: 800; }
+.soiree .step.s1 .block { height: 64px; background: var(--grain), repeating-linear-gradient(-12deg, #f2c440 0 14px, #e0a020 14px 28px); }
+.soiree .step.s2 .block { height: 46px; }
+.soiree .step.s3 .block { height: 34px; background: var(--grain), var(--strips), #d79a6a; }
+.soiree .pname { margin-top: 3px; font-size: 12px; font-weight: 900; white-space: nowrap; }
+body.crowned .soiree .step.s1 .headimg { animation: bounce 0.6s ease-out 2; }
+@keyframes bounce { 40% { transform: translateY(-12px) rotate(-6deg); } }
+
+/* la case pour un autre sujet (ex. : mode Carrière) : un escalier de carrière */
+.soiree .ladder { list-style: none; margin: 0; padding: 0; display: flex; align-items: flex-end; gap: 4px; flex: none; }
+.soiree .ladder li {
+  width: 74px;
+  height: calc(34px + var(--i) * 18px);
+  padding: 4px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+  border: 3px solid var(--ink);
+  border-radius: 6px 8px 0 0;
+  background: var(--grain), var(--strips), color-mix(in srgb, var(--gold) calc(var(--i) * 30%), #c9c2b5);
+}
+
+/* ---------- Les boutons ---------- */
+.soiree .actions { display: flex; flex-direction: column; gap: 10px; }
+body.carnaval .soiree .cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 20px 12px;
+  font-size: clamp(26px, 2.8vw, 36px);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  background: var(--grain), var(--strips), var(--red);
+  --tilt: -0.8deg;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+body.carnaval .soiree .cta.small { font-size: clamp(18px, 1.9vw, 24px); letter-spacing: 0; padding: 10px 18px 8px; }
+body.carnaval .soiree .cta small { font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 700; opacity: 0.95; }
+@keyframes breathe { 50% { filter: brightness(1.1); } }
+.soiree .more { display: flex; gap: 10px; }
+body.carnaval .soiree .more button { flex: 1; padding: 10px 6px; font-size: 18px; }
+body.carnaval .soiree .more [data-action='online'] { background: var(--grain), var(--strips), var(--green); --tilt: -0.5deg; }
+body.carnaval .soiree .more [data-action='versus'] { background: var(--grain), var(--strips), var(--blue); --tilt: 0.6deg; }
+body.carnaval .soiree .back { align-self: center; padding: 6px 22px; font-size: 16px; }
+
+/* ---------- 2. Le grand tableau des résultats ---------- */
+.soiree .board-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+body.carnaval .soiree .board h2 { margin: 0; font-size: clamp(20px, 2.3vw, 30px); text-align: left; }
+.soiree .chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: calc(var(--barmax) + var(--hs) + 62px);
+  margin-top: 6px;
+}
+.soiree .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.soiree .bar {
+  position: relative;
+  width: 100%;
+  height: 0;
+  background: var(--grain), var(--strips), var(--c);
+  border: 3px solid var(--ink);
+  border-bottom: none;
+  border-radius: 8px 11px 0 0 / 7px 9px 0 0;
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25), inset -4px 0 0 rgba(0, 0, 0, 0.15);
+  transition: height 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) var(--d);
+}
+body.revealed .soiree .bar { height: calc(28px + var(--h) * (var(--barmax) - 28px)); }
+.soiree .head { position: absolute; bottom: calc(100% - 3px); left: 50%; transform: translateX(-50%); --size: var(--hs); }
+.soiree .n {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 900 15px "Arial Black", "Segoe UI Black", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fffaf0;
+  text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink);
+}
+.soiree .rank { margin-top: -2px; width: 100%; text-align: center; font: 900 14px "Arial Black", sans-serif; color: #fffaf0; background: var(--ink); border-radius: 0 0 6px 6px; }
+.soiree .name { margin-top: 3px; font-weight: 900; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.soiree .pct { font-size: 11px; font-weight: 700; opacity: 0.7; min-height: 1em; }
+.soiree .col.first .bar { background: var(--grain), repeating-linear-gradient(-12deg, #f2c440 0 14px, #e0a020 14px 28px); }
+.soiree .col.first .rank { background: var(--gold); color: var(--ink); }
+body.crowned .soiree .col.first .head .headimg { animation: bounce 0.6s ease-out 2; }
+.soiree .board-foot { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 0; font-size: 13px; font-weight: 700; }
+.soiree .tabs-mock { opacity: 0.7; }
+.soiree [data-screen='results'] .actions { flex-direction: row; align-items: center; }
+.soiree [data-screen='results'] .actions .cta { flex: 1; }
+
+/* ---------- 3. « Jouer » : le choix du mode ---------- */
+.soiree .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 18px 12px; }
+body.carnaval .soiree .modes h2 { grid-column: 1 / -1; margin: 0; text-align: left; font-size: clamp(22px, 2.4vw, 32px); }
+body.carnaval .soiree .mode {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  padding: 12px 14px;
+  min-height: 86px;
+  text-align: left;
+  font-size: 20px;
+}
+body.carnaval .soiree .mode small { font-size: 13px; font-weight: 700; line-height: 1.25; opacity: 0.95; }
+body.carnaval .soiree .m-cpu { background: var(--grain), var(--strips), var(--red); }
+body.carnaval .soiree .m-tour { background: var(--grain), var(--strips), #d98a1e; }
+body.carnaval .soiree .m-career { background: var(--grain), var(--strips), var(--violet); opacity: 1; cursor: default; filter: saturate(0.55); }
+body.carnaval .soiree .modes .back { grid-column: 1 / -1; color: var(--ink); text-shadow: none; border-color: rgba(42, 26, 20, 0.6); }
+.soiree .soon {
+  position: absolute;
+  top: 8px;
+  right: -8px;
+  padding: 2px 10px;
+  font: 900 12px "Arial Black", sans-serif;
+  font-style: normal;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--gold);
+  border: 2px solid var(--ink);
+  transform: rotate(8deg);
+}
+
+/* ---------- Bas de l'écran : mention et bandeau « en direct » ---------- */
+.soiree .fine { grid-area: fine; margin: 0; text-align: center; font-size: 12px; font-weight: 700; color: var(--paper); text-shadow: 0 1px 0 var(--ink), 0 0 4px var(--ink); }
+.soiree .ticker {
+  grid-area: ticker;
+  display: flex;
+  align-items: stretch;
+  margin: 0 -16px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--grain), #fffaf0;
+  border-top: 3px solid var(--ink);
+  color: var(--ink);
+  text-shadow: none;
+  font-weight: 800;
+  font-size: 16px;
+  height: 34px;
+}
+.soiree .live {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  color: #fff;
+  text-transform: uppercase;
+  font: 900 14px "Arial Black", "Segoe UI Black", sans-serif;
+  background: var(--red);
+  border-right: 3px solid var(--ink);
+}
+.soiree .live::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: blink 1.2s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.15; } }
+.soiree .ticker-window { flex: 1; overflow: hidden; display: flex; align-items: center; }
+.soiree .ticker-track { display: flex; white-space: nowrap; animation: scroll 60s linear infinite; }
+.soiree .ticker-track .run { display: flex; flex: none; }
+.soiree .item { padding: 0 6px; }
+.soiree .sep { padding: 0 12px; color: var(--red); }
+@keyframes scroll { to { transform: translateX(-50%); } }
+
+/* ---------- Bulle « maquette » ---------- */
+.soiree .toast {
+  position: fixed;
+  left: 50%;
+  top: 18px;
+  transform: translate(-50%, -80px);
+  padding: 8px 16px;
+  color: var(--ink);
+  text-shadow: none;
+  font-weight: 800;
+  background: var(--grain), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.2s;
+  z-index: 9;
+}
+.soiree .toast.show { transform: translate(-50%, 0); }
+
+/* ---------- Téléphone à l'horizontale ---------- */
+@media (max-height: 500px) {
+  body.carnaval .overlay.soiree {
+    --barmax: clamp(50px, calc(100vh - 270px), 110px);
+    --hs: 34px;
+    grid-template-columns: 1fr 58%;
+    gap: 4px 14px;
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+  .soiree .screen-part { gap: 8px; }
+  body.carnaval .soiree h1.logo { font-size: 28px; }
+  body.carnaval .soiree .icon { width: 36px; height: 36px; font-size: 18px; }
+  .soiree .icon svg { width: 20px; height: 20px; }
+  .soiree .une, .soiree .board, .soiree .modes { padding: 6px 10px; box-shadow: 4px 4px 0 var(--ink); border-width: 2px; }
+  .soiree .une { padding-top: 12px; margin-top: 10px; }
+  .soiree .tape { display: none; }
+  .soiree .tag { top: -11px; font-size: 10px; padding: 1px 8px; border-width: 2px; }
+  .soiree .une h3 { font-size: 15px; }
+  .soiree .clock { padding: 2px 8px; border-width: 2px; }
+  .soiree .clock small, .soiree .clock.mini small { font-size: 8px; }
+  .soiree .clock b, .soiree .clock.mini b { font-size: 12px; }
+  .soiree .une-body { gap: 10px; margin-top: 4px; }
+  .soiree .une-side { gap: 5px; }
+  .soiree .une-side p { font-size: 11px; }
+  body.carnaval .soiree .see { padding: 4px 10px; font-size: 12px; }
+  .soiree .step { width: 58px; --size: 36px; }
+  .soiree .step.s1 { --size: 44px; }
+  .soiree .step .block { border-width: 2px; }
+  .soiree .step .block b { font-size: 13px; }
+  .soiree .step .block small { font-size: 9px; }
+  .soiree .step.s1 .block { height: 40px; }
+  .soiree .step.s2 .block { height: 30px; }
+  .soiree .step.s3 .block { height: 24px; }
+  .soiree .pname { font-size: 9px; }
+  .soiree .ladder li { width: 54px; height: calc(24px + var(--i) * 11px); font-size: 8px; border-width: 2px; padding: 2px; }
+  .soiree .actions { gap: 6px; }
+  body.carnaval .soiree .cta { padding: 6px 12px 5px; font-size: 22px; }
+  body.carnaval .soiree .cta.small { font-size: 14px; padding: 5px 10px 4px; }
+  body.carnaval .soiree .cta small { font-size: 9px; }
+  .soiree .more { gap: 6px; }
+  body.carnaval .soiree .more button { padding: 5px; font-size: 14px; }
+  body.carnaval .soiree .back { padding: 3px 14px; font-size: 12px; }
+  body.carnaval .soiree .board h2 { font-size: 15px; }
+  .soiree .chart { gap: 4px; height: calc(var(--barmax) + var(--hs) + 34px); margin-top: 6px; }
+  .soiree .bar { border-width: 2px; }
+  body.revealed .soiree .bar { height: calc(18px + var(--h) * (var(--barmax) - 18px)); }
+  .soiree .n { top: 1px; font-size: 11px; }
+  .soiree .rank { font-size: 10px; }
+  .soiree .name { font-size: 10px; margin-top: 1px; }
+  .soiree .pct { display: none; }
+  .soiree .board-foot { margin-top: 3px; font-size: 10px; }
+  .soiree .modes { gap: 6px; }
+  body.carnaval .soiree .modes h2 { font-size: 17px; }
+  body.carnaval .soiree .mode { min-height: 0; padding: 6px 10px; font-size: 14px; gap: 1px; }
+  body.carnaval .soiree .mode small { font-size: 9px; }
+  .soiree .soon { font-size: 9px; padding: 1px 6px; top: 4px; }
+  .soiree .ticker { height: 22px; font-size: 11px; border-width: 2px; margin: 0 -12px; }
+  .soiree .live { font-size: 10px; padding: 0 8px; }
+  .soiree .fine { font-size: 9px; }
+  .soiree .sash { padding: 2px 16px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
+  .soiree .sash span { font-size: 10px; }
+  .soiree .who { padding: 3px 12px 2px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
+  .soiree .who b { font-size: 17px; }
+  .soiree .who small { font-size: 11px; }
+  .soiree .elected.waiting .who b { font-size: 13px; }
+  .soiree .elected.waiting .who small { font-size: 10px; max-width: 200px; }
+}

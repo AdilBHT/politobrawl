@@ -164,6 +164,52 @@ export function poseGuard(fig, f) {
   raiseHands(fig, { knock, parry, up: style.up - 0.34 * low, spread: style.spread, lead: style.lead }); // fatigué, les mains descendent
 }
 
+// --- Garde de combat (face à face) ------------------------------------------------
+// Près de l'adversaire, on se tient comme un boxeur : pied gauche devant, genoux fléchis,
+// épaule gauche tournée vers lui, poings à hauteur du menton, petit rebond sur place.
+// À ne pas confondre avec la garde (bouton) : là, les poings couvrent le visage.
+// Seul le dessin change. Réglages de chacun : `fight` dans src/fighters/bodies.js.
+// moving : 0 (sur place) à 1 (marche à pleine vitesse). Avant plantFeet (motion.js).
+
+export const DEFAULT_FIGHT = {
+  crouch: 0.07, // genoux fléchis (m)
+  bounce: 1, // rebond sur place
+  rate: 7, // rythme du rebond
+  turn: 1, // épaule avant tournée vers l'adversaire
+  lean: 0.12, // buste penché en avant
+  wide: 1, // pieds écartés
+  hands: 0, // poings plus hauts (+) ou plus bas (-) (m)
+};
+
+export function poseStance(fig, t, moving = 0) {
+  const fight = fig.motion.fight;
+  const still = 1 - moving;
+  const beat = 0.5 + 0.5 * Math.sin(t * fight.rate);
+  // Jambes : la gauche (side +1) devant, la droite derrière, un peu écartées
+  for (const l of fig.legs) {
+    const lead = l.side === 1;
+    l.hip.rotation.x += (lead ? -0.3 : 0.24) * (1 - 0.7 * moving);
+    l.hip.rotation.z += l.side * 0.05 * fight.wide * still;
+  }
+  // Genoux fléchis, et le rebond (les pieds restent au sol)
+  crouch(fig, fight.crouch + 0.028 * fight.bounce * beat * still, true);
+  // Buste tourné et penché ; la tête reste face à l'adversaire
+  const turn = 0.32 * fight.turn;
+  fig.torso.rotation.x += fight.lean;
+  fig.torso.rotation.y -= turn;
+  fig.neck.rotation.x += 0.06 - fight.lean * 0.7;
+  fig.neck.rotation.y += turn * 0.85;
+  // Poings : le gauche devant, le droit près du menton. Ils suivent le rebond.
+  if (!fig.guardSpots) return;
+  const bob = (beat - 0.5) * 0.02 * fight.bounce * still;
+  for (const arm of fig.arms) {
+    const spot = fig.guardSpots[arm.side];
+    const y = spot.y + fight.hands + bob;
+    if (arm.side === 1) placeHand(arm, 0.19, y - 0.11, spot.z + 0.02);
+    else placeHand(arm, -0.23, y - 0.16, spot.z - 0.1);
+  }
+}
+
 // --- Esquives --------------------------------------------------------------------
 
 // Renvoie l'expression du visage.

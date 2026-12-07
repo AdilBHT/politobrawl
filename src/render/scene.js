@@ -4,9 +4,8 @@ import * as THREE from 'three';
 import { ARENA_HALF_SIZE } from '../game/arena.js';
 import { getArena } from './arenas.js';
 import { setPaperDetail } from './papier.js';
-import { TV_YAW, bearingTo, shoulderPose, turnYaw } from './cameraMath.js';
+import { TV_YAW, bearingTo, shoulderPose, turnYaw, tvPose, tvRaise } from './cameraMath.js';
 
-const CAMERA_OFFSET = new THREE.Vector3(0, 5.4, 11.2); // caméra télé : de côté, assez basse
 const FOV = { tele: 50, epaule: 58 };
 const SWITCH_SPEED = 2.2; // passage d'une caméra à l'autre (en ~0,45 s)
 const CAMERA_FOLLOW = 6; // plus c'est grand, plus la caméra suit vite
@@ -24,8 +23,11 @@ export function createScene(container) {
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
   const cameraTarget = new THREE.Vector3(0, 1, 0);
-  camera.position.copy(cameraTarget).add(CAMERA_OFFSET);
+  const startPose = tvPose({ x: 0, z: 0 });
+  camera.position.set(startPose.position.x, startPose.position.y, startPose.position.z);
   camera.lookAt(cameraTarget);
+  const followed = { x: 0, z: 0 }; // ce que suit la caméra télé (lissé)
+  let raise = 0; // de combien la caméra télé monte (lissé, voir tvRaise)
 
   // --- Lumières (leurs couleurs changent selon l'arène) ---
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
@@ -153,7 +155,7 @@ export function createScene(container) {
       decorTime += dtSeconds;
       excitement = Math.max(0, excitement - dtSeconds * 0.45);
       focus.x = cameraTarget.x;
-      focus.z = cameraTarget.z / 0.6;
+      focus.z = followed.z;
       decor?.update?.(dtSeconds, decorTime, focus, excitement);
     },
     // Direction où regarde la caméra (les commandes du joueur en dépendent)
@@ -167,11 +169,17 @@ export function createScene(container) {
     // Fait suivre la caméra en douceur vers un point (le milieu des combattants).
     // targetZoom < 1 rapproche la caméra (supers), > 1 l'éloigne (combattants loin l'un de l'autre).
     // over : { me, opponent, close } pour la caméra épaule, ou null pour la caméra télé.
-    followCamera(point, dtSeconds, targetZoom = 1, over = null) {
+    // pair : [a, b], les deux combattants : la caméra télé monte si l'un cache l'autre.
+    followCamera(point, dtSeconds, targetZoom = 1, over = null, pair = null) {
       const t = 1 - Math.exp(-CAMERA_FOLLOW * dtSeconds);
-      cameraTarget.lerp(tmpTarget.set(point.x, 1, point.z * 0.6), t);
+      followed.x += (point.x - followed.x) * t;
+      followed.z += (point.z - followed.z) * t;
       zoom += (targetZoom * baseZoom - zoom) * (1 - Math.exp(-5 * dtSeconds));
-      camera.position.copy(cameraTarget).addScaledVector(CAMERA_OFFSET, zoom);
+      // Elle monte et redescend en douceur (en ~0,5 s), pour ne pas donner le mal de mer
+      raise += ((pair ? tvRaise(pair[0], pair[1]) : 0) - raise) * (1 - Math.exp(-4 * dtSeconds));
+      const tv = tvPose(followed, zoom, raise);
+      cameraTarget.set(tv.target.x, tv.target.y, tv.target.z);
+      camera.position.set(tv.position.x, tv.position.y, tv.position.z);
       lookAt.copy(cameraTarget);
 
       // --- Caméra épaule, mélangée en douceur avec la caméra télé ---
@@ -214,6 +222,7 @@ export function createScene(container) {
       shoulder.active = false;
       orbitAngle += dtSeconds * 0.12;
       cameraTarget.set(0, 1, 0);
+      followed.x = followed.z = 0;
       camera.position.set(Math.sin(orbitAngle) * 14, 7, Math.cos(orbitAngle) * 14);
       camera.lookAt(cameraTarget);
     },

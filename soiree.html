@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Maquette : écran titre « À la une »</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/dev/soiree.css" />
+  </head>
+  <!-- Maquette de l'écran titre (dev seulement, absente du jeu publié). Rien n'est branché.
+       soiree.html               : écran titre, le classement « à la une » (fausses voix, élu au hasard)
+       soiree.html?lundi=1       : 1er lancement de la semaine → « Les résultats sont tombés ! »
+       soiree.html?tete=attal    : choisir l'élu
+       soiree.html?vide=1        : personne n'a encore voté cette semaine
+       soiree.html?une=carriere  : la case « À la une » annonce autre chose (ex. : un futur mode Carrière)
+       soiree.html?vraies=1      : les vraies voix du compteur local (npm run dev) -->
+  <body class="in-menu">
+    <div id="game"></div>
+
+    <div class="overlay show soiree" id="soiree">
+      <!-- commun à tous les écrans : logo, icônes, l'élu sur le plateau -->
+      <header class="top">
+        <h1 class="logo">POLITO<span>BRAWL</span></h1>
+        <nav class="corner">
+          <button type="button" class="icon secondary" data-mock="Comment jouer" title="Comment jouer">?</button>
+          <button type="button" class="icon secondary" data-mock="Options" title="Options">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.2 4.6.1-1.1-.1-1.1 2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.9-1.1L15.5 3h-4l-.4 2.6c-.7.3-1.3.6-1.9 1.1l-2.4-1-2 3.4 2 1.6-.1 1.1.1 1.1-2 1.6 2 3.4 2.4-1c.6.5 1.2.8 1.9 1.1l.4 2.6h4l.4-2.6c.7-.3 1.3-.6 1.9-1.1l2.4 1 2-3.4-2-1.6Z" /></svg>
+          </button>
+        </nav>
+      </header>
+
+      <div class="elected" id="elected">
+        <div class="sash"><span id="sash-text">L'élu de la semaine</span></div>
+        <div class="who"><b id="elected-name"></b><small id="elected-votes"></small></div>
+      </div>
+
+      <!-- 1. Écran titre : « À la une » + les boutons -->
+      <section class="screen-part" data-screen="title">
+        <article class="une" id="une"></article>
+        <div class="actions">
+          <button type="button" class="cta" data-go="modes">Jouer</button>
+          <div class="more">
+            <button type="button" data-action="versus" data-mock="2 joueurs">À deux</button>
+            <button type="button" data-action="online" data-mock="En ligne">En ligne</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Le grand tableau des résultats (écran à part) -->
+      <section class="screen-part" data-screen="results">
+        <div class="board" id="board">
+          <div class="tape t1"></div><div class="tape t2"></div>
+          <div class="board-head">
+            <h2 id="board-title">Résultats de la semaine</h2>
+            <div class="clock"><small>Fin du scrutin</small><b class="countdown">–</b></div>
+          </div>
+          <div class="chart" id="chart"></div>
+          <p class="board-foot"><span id="mine"></span><span class="tabs-mock">Cette semaine · <u>Depuis le début</u></span></p>
+        </div>
+        <div class="actions">
+          <button type="button" class="cta small" data-go="modes">Fais gagner ton candidat<small>Député 1 voix · Président 2 voix · En ligne 3 voix</small></button>
+          <button type="button" class="back" data-go="title" id="results-back">Retour</button>
+        </div>
+      </section>
+
+      <!-- 3. « Jouer » : le choix du mode (la Carrière aura sa place ici) -->
+      <section class="screen-part" data-screen="modes">
+        <div class="modes">
+          <h2>Jouer</h2>
+          <button type="button" class="mode m-cpu" data-mock="Contre l'ordi"><b>Contre l'ordi</b><small>Chaque victoire rapporte des voix à ton perso</small></button>
+          <button type="button" class="mode m-tour" data-mock="Tournoi"><b>Tournoi</b><small>8 persos, 3 combats, un trophée</small></button>
+          <button type="button" class="mode m-career" disabled><b>Carrière</b><small>Bientôt : de conseiller municipal à l'Élysée</small><i class="soon">Bientôt</i></button>
+          <button type="button" class="mode m-train secondary" data-mock="Entraînement"><b>Entraînement</b><small>Apprendre l'esquive, sans chrono</small></button>
+          <button type="button" class="back" data-go="title">Retour</button>
+        </div>
+      </section>
+
+      <p class="fine">Voix gagnées en jouant : classement du jeu, pas un sondage. · Jeu satirique, personnages caricaturés, aucun lien avec les personnes réelles.</p>
+      <footer class="ticker">
+        <span class="live">En direct</span>
+        <div class="ticker-window"><div class="ticker-track" id="ticker"></div></div>
+      </footer>
+
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <script type="module" src="/src/dev/soiree.js"></script>
+  </body>
+</html>

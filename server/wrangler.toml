@@ -1,0 +1,12 @@
+# Réglages pour mettre le compteur de voix en ligne sur Cloudflare Workers (gratuit).
+# Mode d'emploi : server/README.md
+
+name = "politobrawl-classement"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "politobrawl"
+# À remplacer par l'identifiant donné par : npx wrangler d1 create politobrawl
+database_id = "A-REMPLIR"

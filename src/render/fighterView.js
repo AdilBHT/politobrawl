@@ -27,7 +27,7 @@ const shineColor = new THREE.Color();
 // Ramène un angle entre -π et π.
 const shortAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function disposeTree(obj) {
+export function disposeTree(obj) {
   obj.traverse((o) => {
     o.geometry?.dispose();
     if (o.material && !o.userData.isOutline) o.material.dispose();
@@ -36,6 +36,7 @@ function disposeTree(obj) {
 
 export function createFighterView(scene) {
   const root = new THREE.Group(); // position + orientation
+  let shown = true; // (caché sur le plateau de l'écran titre)
   const body = new THREE.Group(); // écrasement / étirement / inclinaison
   root.add(body);
   let fig = null;
@@ -137,6 +138,11 @@ export function createFighterView(scene) {
       body.add(fig.root);
       smoothPose = createPoseSmoother(fig);
       flashMats = [fig.mats.skin, fig.mats.skinPainted, fig.mats.suit, fig.mats.shirt, fig.mats.hair, fig.mats.hairSculpt].filter(Boolean);
+    },
+    // Cacher la figurine (écran titre : le plateau n'a qu'un seul perso, voir menuStage.js)
+    setVisible(visible) {
+      shown = visible;
+      root.visible = visible;
     },
     // Couleur de l'anneau sous les pieds, ou null pour le cacher.
     setMarker(hex) {
@@ -257,7 +263,7 @@ export function createFighterView(scene) {
       if (f.dizzy) stars.rotation.y = (now / 1000) * 6;
 
       // Clignote quand il est invincible (en se relevant).
-      root.visible = !(f.invuln > 0 && Math.floor(f.invuln / 4) % 2 === 0);
+      root.visible = shown && !(f.invuln > 0 && Math.floor(f.invuln / 4) % 2 === 0);
 
       // Flash blanc quand on est touché
       const flash = f.hitFlash / 8;

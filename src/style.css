@@ -1366,3 +1366,384 @@ body.online #screen-pause [data-action='restart'] {
   .overlay .volume-row { margin-bottom: 6px; }
   .overlay .about p { font-size: 12px; }
 }
+
+/* ---------- Classement mondial (étape 16) ---------- */
+
+.overlay .ranking-tabs {
+  max-width: 420px;
+  margin: 0 auto 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.overlay .ranking-tabs button.selected {
+  outline: 3px solid #ffe066;
+}
+
+.overlay .ranking-elected,
+.overlay .ranking-mine,
+.overlay .ranking-rules {
+  margin: 6px auto;
+  max-width: 720px;
+  font-size: 13px;
+}
+.overlay .ranking-rules { opacity: 0.8; }
+
+.overlay .ranking {
+  list-style: none;
+  margin: 8px auto;
+  padding: 0;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.overlay .ranking li {
+  display: grid;
+  grid-template-columns: 34px 32px 110px 1fr 84px 112px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(30, 34, 50, 0.85);
+  text-align: left;
+  font-size: 14px;
+}
+.overlay .ranking li.first { background: rgba(120, 90, 20, 0.9); }
+.overlay .ranking .rank { font-weight: 900; text-align: right; }
+.overlay .ranking .face {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+}
+.overlay .ranking .bar {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.overlay .ranking .bar i {
+  display: block;
+  height: 100%;
+  width: var(--v, 0%);
+  background: #ffe066;
+  transition: width 0.5s;
+}
+.overlay .ranking .votes { font-weight: 800; text-align: right; }
+.overlay .ranking small { opacity: 0.8; font-size: 12px; }
+
+.overlay .result-votes {
+  margin: -6px auto 14px;
+  max-width: 460px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* Téléphone à l'horizontale : tout tient sur l'écran */
+@media (max-height: 500px), (max-width: 640px) {
+  #screen-ranking h2 { margin-bottom: 2px; font-size: 20px; }
+  #screen-ranking .subtitle { margin: 0 0 4px; font-size: 12px; }
+  .overlay .ranking-tabs { margin-bottom: 4px; }
+  .overlay .ranking-tabs button { padding: 4px 10px; font-size: 13px; }
+  .overlay .ranking { gap: 2px; margin: 4px auto; }
+  .overlay .ranking li { grid-template-columns: 28px 22px 86px 1fr 66px 92px; gap: 5px; padding: 1px 6px; font-size: 12px; }
+  .overlay .ranking .face { width: 20px; height: 20px; }
+  .overlay .ranking .bar { height: 9px; }
+  .overlay .ranking small { font-size: 10px; }
+  .overlay .ranking-elected, .overlay .ranking-mine, .overlay .ranking-rules { margin: 2px auto; font-size: 11px; }
+  .overlay .result-votes { margin: -10px auto 8px; font-size: 13px; }
+}
+/* Téléphone à l'horizontale : le classement sur deux colonnes de 4 */
+@media (max-height: 500px) and (min-width: 641px) {
+  .overlay .ranking {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(4, auto);
+    grid-auto-flow: column;
+    column-gap: 10px;
+    max-width: 900px;
+  }
+  .overlay .ranking li { grid-template-columns: 24px 20px 78px 1fr 54px 84px; gap: 4px; }
+}
+
+/* ---------- Écran titre « À la une » (le perso du moment est dans la scène 3D, à gauche) ---------- */
+#screen-title.show {
+  display: grid;
+  grid-template-columns: 1fr minmax(440px, 47%);
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-areas:
+    'top side'
+    'star side'
+    'fine fine'
+    'ticker ticker';
+  gap: 8px 26px;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+body.in-menu #screen-title {
+  background:
+    linear-gradient(90deg, rgba(10, 8, 6, 0) 35%, rgba(10, 8, 6, 0.45) 75%),
+    linear-gradient(rgba(10, 8, 6, 0.35), rgba(10, 8, 6, 0) 22%, rgba(10, 8, 6, 0) 70%, rgba(10, 8, 6, 0.6));
+}
+.home-top { grid-area: top; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+#screen-title h1.logo { justify-content: flex-start; margin: 0; font-size: clamp(30px, 4vw, 58px); }
+.home-icons { display: flex; gap: 10px; }
+.overlay button.icon { width: 48px; height: 48px; padding: 0; border-radius: 50%; font-size: 22px; display: grid; place-items: center; }
+.overlay button.icon svg { width: 26px; height: 26px; fill: currentColor; }
+
+.home-star {
+  grid-area: star;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  animation: star-stamp 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.home-star[hidden] { display: none; }
+@keyframes star-stamp {
+  0% { opacity: 0; transform: translateX(-6%) scale(1.6) rotate(-6deg); }
+  100% { opacity: 1; transform: translateX(-6%) scale(1) rotate(0); }
+}
+.home-star .sash { padding: 4px 26px; border-radius: 6px; background: linear-gradient(90deg, #2f5bb5 0 33.3%, #fffaf0 33.3% 66.6%, #d23a3a 66.6%); }
+.home-star .sash span { font-weight: 900; font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: #1b1f2a; text-shadow: 0 0 6px #fff, 0 0 3px #fff; }
+.home-star .who { margin-top: -2px; padding: 6px 20px; text-align: center; border-radius: 10px; background: rgba(10, 12, 20, 0.8); }
+.home-star .who b { display: block; font-size: 28px; font-weight: 900; line-height: 1.05; }
+.home-star .who small { display: block; font-size: 15px; font-weight: 700; opacity: 0.85; }
+
+.home-side { grid-area: side; display: flex; flex-direction: column; justify-content: center; gap: 14px; min-height: 0; }
+.home-actions { display: flex; flex-direction: column; gap: 10px; }
+.overlay button.cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 20px 12px;
+  font-size: clamp(26px, 2.8vw, 36px);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  background: #d8343a;
+}
+.overlay button.cta.small { font-size: clamp(17px, 1.8vw, 22px); letter-spacing: 0; padding: 10px 18px; }
+.home-actions .more { display: flex; gap: 10px; }
+.home-actions .more button { flex: 1; padding: 10px 6px; font-size: 18px; }
+#screen-title .disclaimer { grid-area: fine; margin: 0; max-width: none; text-align: center; }
+#screen-title .version { display: inline; margin: 0 0 0 6px; }
+
+/* La case « À la une » */
+.une { position: relative; padding: 16px 18px 12px; border-radius: 12px; background: rgba(10, 12, 20, 0.78); text-align: left; }
+.une .tag { position: absolute; top: -13px; left: 16px; padding: 2px 12px; font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; color: #fff; background: #d8343a; border-radius: 6px; }
+.une-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.overlay .une h3 { margin: 0; font-size: clamp(18px, 2vw, 25px); font-weight: 900; text-transform: none; letter-spacing: 0; }
+.une-body { display: flex; align-items: flex-end; gap: 18px; margin-top: 8px; }
+.une-side { flex: 1; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.une-side p { margin: 0; font-weight: 700; font-size: 15px; line-height: 1.3; }
+.overlay button.see { height: auto; padding: 8px 16px; font-size: 16px; }
+
+/* les têtes (photos 3D), avec une pastille de couleur en attendant */
+.headimg { display: grid; place-items: end center; width: var(--size, 56px); height: var(--size, 56px); }
+.headimg img { width: 128%; height: 128%; object-fit: contain; filter: drop-shadow(2px 3px 0 rgba(0, 0, 0, 0.35)); }
+.headimg .dot { width: 60%; height: 60%; margin-bottom: 8%; border-radius: 50%; background: var(--c); border: 3px solid #1b1f2a; }
+.headimg.mystery {
+  place-items: center;
+  width: calc(var(--size, 56px) * 0.8);
+  height: calc(var(--size, 56px) * 0.8);
+  font-size: 24px;
+  font-weight: 900;
+  border: 3px dashed currentColor;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+/* le podium : 2ᵉ, 1ᵉʳ, 3ᵉ */
+.podium { display: flex; align-items: flex-end; gap: 4px; flex: none; }
+.podium .step { display: flex; flex-direction: column; align-items: center; width: 84px; --size: 58px; }
+.podium .step.s1 { --size: 70px; }
+.podium .block {
+  position: relative;
+  z-index: 1; /* la marche passe devant les épaules */
+  width: 100%;
+  margin-top: -10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 2px;
+  border-radius: 6px 8px 0 0;
+  background: #9aa3b5;
+  color: #1b1f2a;
+  text-shadow: none;
+}
+.podium .block b { font-size: 20px; font-weight: 900; line-height: 1; }
+.podium .block small { font-size: 11px; font-weight: 800; }
+.podium .s1 .block { height: 64px; background: #f2c440; }
+.podium .s2 .block { height: 46px; }
+.podium .s3 .block { height: 34px; background: #d79a6a; }
+.podium .pname { margin-top: 3px; font-size: 12px; font-weight: 900; white-space: nowrap; }
+.podium .s1 .headimg { animation: head-bounce 0.6s ease-out 0.3s 2; }
+@keyframes head-bounce { 40% { transform: translateY(-12px) rotate(-6deg); } }
+
+/* les trophées du tournoi (quand le tournoi est à la une) */
+.trophies { display: grid; grid-template-columns: repeat(4, 46px); gap: 4px 6px; flex: none; }
+.trophy { --size: 42px; display: grid; place-items: center; border-radius: 50%; padding-top: 2px; filter: grayscale(1) opacity(0.45); }
+.trophy.won { filter: none; background: radial-gradient(circle, rgba(242, 196, 64, 0.85) 55%, transparent 58%); }
+
+/* compte à rebours */
+.clock { flex: none; display: flex; flex-direction: column; align-items: center; padding: 4px 12px; border-radius: 8px; background: #1b1f2a; color: #fff; border: 2px solid #f2c440; }
+.clock[hidden] { display: none; }
+.clock small { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: #f2c440; }
+.clock b { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock.mini small { font-size: 9px; }
+.clock.mini b { font-size: 15px; }
+.clock.hurry { border-color: #d8343a; animation: clock-hurry 1s ease-in-out infinite; }
+@keyframes clock-hurry { 50% { transform: scale(1.06); } }
+
+/* Le bandeau « en direct » */
+#screen-title .ticker {
+  grid-area: ticker;
+  display: flex;
+  align-items: stretch;
+  margin: 0 -16px;
+  padding-bottom: env(safe-area-inset-bottom);
+  height: 34px;
+  background: #fffaf0;
+  color: #1b1f2a;
+  text-shadow: none;
+  font-weight: 800;
+  font-size: 16px;
+}
+.ticker .live { flex: none; display: flex; align-items: center; gap: 7px; padding: 0 14px; color: #fff; font-weight: 900; font-size: 14px; text-transform: uppercase; background: #d8343a; }
+.ticker .live::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: live-blink 1.2s steps(2) infinite; }
+@keyframes live-blink { 50% { opacity: 0.15; } }
+.ticker-window { flex: 1; overflow: hidden; display: flex; align-items: center; }
+.ticker-track { display: flex; white-space: nowrap; animation: ticker-scroll 60s linear infinite; }
+.ticker-track .run { display: flex; flex: none; }
+.ticker .item { padding: 0 6px; }
+.ticker .sep { padding: 0 12px; color: #d8343a; }
+@keyframes ticker-scroll { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .ticker-track { animation-duration: 240s !important; } }
+
+/* ---------- Écrans « sur le côté » (Jouer, Classement) : le perso du moment reste visible à gauche ---------- */
+@media (min-aspect-ratio: 5/4) {
+  .overlay.side .panel { margin: auto 0 auto auto; width: 47%; min-width: 440px; max-width: 760px; }
+}
+
+/* « Jouer » : le choix du mode */
+.overlay .panel.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: left; }
+.overlay .modes h2 { grid-column: 1 / -1; margin: 0; text-align: left; }
+.overlay button.mode { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; min-height: 86px; padding: 12px 14px; text-align: left; font-size: 20px; }
+.overlay button.mode small { font-size: 13px; font-weight: 700; line-height: 1.25; opacity: 0.95; }
+.overlay button.m-cpu { background: #d8343a; }
+.overlay button.m-tour { background: #d98a1e; }
+.overlay button.m-career { background: #8a4ad0; opacity: 1; cursor: default; filter: saturate(0.55); }
+.overlay .modes .back { grid-column: 1 / -1; justify-self: center; }
+.mode .soon { position: absolute; top: 8px; right: -8px; padding: 2px 10px; font-size: 12px; font-weight: 900; font-style: normal; text-transform: uppercase; color: #1b1f2a; text-shadow: none; background: #f2c440; transform: rotate(8deg); }
+
+/* Classement : le grand tableau (les barres qui montent) */
+#screen-ranking .board-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#screen-ranking h2 { margin: 0; text-align: left; }
+#screen-ranking .subtitle { text-align: left; margin: 4px 0 8px; }
+#screen-ranking .ranking-tabs { justify-content: start; }
+#screen-ranking[data-tab='total'] .chart,
+#screen-ranking:not([data-tab='total']) .ranking,
+#screen-ranking[data-tab='reveal'] .ranking-tabs,
+#screen-ranking[data-tab='reveal'] #ranking-clock { display: none; }
+#screen-ranking .chart {
+  --barmax: clamp(70px, calc(100vh - 470px), 220px);
+  --hs: 62px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: calc(var(--barmax) + var(--hs) + 62px);
+  margin: 6px 0 4px;
+}
+.chart .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.chart .bar {
+  position: relative;
+  width: 100%;
+  height: 0;
+  background: var(--c);
+  border: 3px solid #1b1f2a;
+  border-bottom: none;
+  border-radius: 8px 11px 0 0 / 7px 9px 0 0;
+  transition: height 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) var(--d);
+}
+.chart.revealed .bar { height: calc(28px + var(--h) * (var(--barmax) - 28px)); }
+.chart .head { position: absolute; bottom: calc(100% - 3px); left: 50%; transform: translateX(-50%); --size: var(--hs); }
+.chart .n { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 2px 0 #1b1f2a, 1px 0 0 #1b1f2a, -1px 0 0 #1b1f2a; }
+.chart .rank { margin-top: -2px; width: 100%; text-align: center; font-size: 14px; font-weight: 900; color: #fff; background: #1b1f2a; border-radius: 0 0 6px 6px; }
+.chart .name { margin-top: 3px; font-weight: 900; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.chart .pct { font-size: 11px; font-weight: 700; opacity: 0.7; min-height: 1em; }
+.chart .col.first .bar { background: repeating-linear-gradient(-12deg, #f2c440 0 14px, #e0a020 14px 28px); }
+.chart .col.first .rank { background: #f2c440; color: #1b1f2a; }
+.chart.crowned .col.first .headimg { animation: head-bounce 0.6s ease-out 2; }
+.ranking-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.ranking-actions .cta { flex: 1; }
+
+/* Téléphone à l'horizontale */
+@media (max-height: 500px) {
+  #screen-title.show { grid-template-columns: 1fr 58%; gap: 4px 14px; padding-top: max(6px, env(safe-area-inset-top)); }
+  #screen-title h1.logo { font-size: 28px; }
+  .overlay button.icon { width: 36px; height: 36px; font-size: 17px; }
+  .overlay button.icon svg { width: 20px; height: 20px; }
+  .home-side { gap: 8px; }
+  .home-star .sash { padding: 2px 14px; }
+  .home-star .sash span { font-size: 10px; }
+  .home-star .who { padding: 3px 12px; }
+  .home-star .who b { font-size: 17px; }
+  .home-star .who small { font-size: 11px; }
+  .une { padding: 12px 10px 6px; margin-top: 10px; }
+  .une .tag { top: -11px; font-size: 10px; padding: 1px 8px; }
+  .overlay .une h3 { font-size: 15px; }
+  .clock { padding: 2px 8px; }
+  .clock small, .clock.mini small { font-size: 8px; }
+  .clock b, .clock.mini b { font-size: 12px; }
+  .une-body { gap: 10px; margin-top: 4px; }
+  .une-side { gap: 5px; }
+  .une-side p { font-size: 11px; }
+  .overlay button.see { padding: 4px 10px; font-size: 12px; }
+  .podium .step { width: 58px; --size: 36px; }
+  .podium .step.s1 { --size: 44px; }
+  .podium .block b { font-size: 13px; }
+  .podium .block small { font-size: 9px; }
+  .podium .s1 .block { height: 40px; }
+  .podium .s2 .block { height: 30px; }
+  .podium .s3 .block { height: 24px; }
+  .podium .pname { font-size: 9px; }
+  .trophies { grid-template-columns: repeat(4, 30px); gap: 2px 4px; }
+  .trophy { --size: 28px; }
+  .home-actions { gap: 6px; }
+  .overlay button.cta { padding: 6px 12px 5px; font-size: 22px; }
+  .overlay button.cta.small { font-size: 14px; padding: 5px 10px; }
+  .home-actions .more { gap: 6px; }
+  .home-actions .more button { padding: 5px; font-size: 14px; }
+  #screen-title .disclaimer { font-size: 9px; }
+  #screen-title .ticker { height: 22px; font-size: 11px; margin: 0 -12px; }
+  .ticker .live { font-size: 10px; padding: 0 8px; }
+  .overlay.side .panel { width: 58%; min-width: 0; }
+  .overlay .panel.modes { gap: 6px; }
+  .overlay .modes h2 { font-size: 18px; }
+  .overlay button.mode { min-height: 0; padding: 6px 10px; font-size: 14px; gap: 1px; }
+  .overlay button.mode small { font-size: 9px; }
+  .mode .soon { font-size: 9px; padding: 1px 6px; top: 4px; }
+  #screen-ranking .chart { --barmax: clamp(46px, calc(100vh - 300px), 110px); --hs: 34px; gap: 4px; height: calc(var(--barmax) + var(--hs) + 34px); }
+  .chart .bar { border-width: 2px; }
+  .chart.revealed .bar { height: calc(18px + var(--h) * (var(--barmax) - 18px)); }
+  .chart .n { top: 1px; font-size: 11px; }
+  .chart .rank { font-size: 10px; }
+  .chart .name { font-size: 10px; margin-top: 1px; }
+  .chart .pct { display: none; }
+  #screen-ranking .ranking-rules { margin: 0 auto; font-size: 10px; line-height: 1.2; }
+  .ranking-actions { margin-top: 4px; gap: 8px; }
+}
+
+/* Le tableau « Depuis le début » dans le panneau de droite (plus étroit) */
+.board .ranking li { grid-template-columns: 30px 28px minmax(64px, 96px) 1fr auto 38px; gap: 6px; padding: 3px 8px; }
+.board .ranking small { text-align: right; }
+@media (max-height: 500px) {
+  /* deux colonnes de 4, sans barre (trop étroit) */
+  .board .ranking li { grid-template-columns: 22px 20px minmax(0, 1fr) auto 30px; gap: 4px; padding: 1px 6px; }
+  .board .ranking .bar { display: none; }
+  .board .ranking b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board .ranking .votes { white-space: nowrap; }
+}

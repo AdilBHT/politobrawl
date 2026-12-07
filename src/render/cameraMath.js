@@ -25,6 +25,45 @@ const SHOULDER = {
   edge: 1.6, // ne sort pas de l'arène de plus de 1,6 m (sinon elle entre dans le décor)
 };
 
+// Caméra télé : assez basse pour voir le décor derrière les combattants. Quand l'un passe
+// derrière l'autre (vus de la caméra), elle monte toute seule, sinon il serait caché.
+// Mesures (situations où une tête est cachée à plus de 50 %, de près) : 270 avec l'ancienne
+// caméra fixe (inclinée de 26°), 143 avec celle-ci, qui montre en plus les persos ~12 % plus gros.
+// Test : « caméra télé » dans tools/test-combat.mjs.
+export const TV = {
+  radius: 11, // distance au point visé (m), avant le zoom
+  low: 17, // inclinaison quand ils sont côte à côte (degrés)
+  high: 34, // ... et quand l'un est derrière l'autre
+  lookHeight: 1.2, // hauteur du point visé (m)
+  front: 0.3, // vise plus bas près du bord de devant (sinon les pieds sortent de l'image)
+  depth: 0.75, // suit en bonne partie vers l'avant et le fond (avec 0,6, celui de devant sortait de l'image)...
+  maxZ: 17, // ... sans jamais reculer dans le public (l'ancienne caméra allait jusqu'à ~19,7 m)
+};
+
+const smoothstep = (e0, e1, x) => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+// De combien la caméra télé doit monter (0 à 1) : l'un derrière l'autre, et pas trop loin.
+export function tvRaise(a, b) {
+  const dx = Math.abs(b.x - a.x);
+  const dz = Math.abs(b.z - a.z);
+  const lined = dz / (dx + dz + 1e-6); // 0 = côte à côte, 1 = l'un derrière l'autre
+  return smoothstep(0.4, 0.85, lined) * (1 - smoothstep(3, 6, Math.hypot(dx, dz)));
+}
+
+// Où placer la caméra télé. point = ce qu'on suit (le milieu des combattants), zoom < 1 = plus près.
+export function tvPose(point, zoom = 1, raise = 0) {
+  const pitch = ((TV.low + (TV.high - TV.low) * raise) * Math.PI) / 180;
+  const z = point.z * TV.depth;
+  const y = TV.lookHeight - TV.front * smoothstep(3, 8, point.z);
+  return {
+    position: { x: point.x, y: y + TV.radius * Math.sin(pitch) * zoom, z: Math.min(TV.maxZ, z + TV.radius * Math.cos(pitch) * zoom) },
+    target: { x: point.x, y, z },
+  };
+}
+
 // Ce que pousse le joueur (x = droite de l'écran, z = bas de l'écran) -> direction dans l'arène.
 export function screenToWorld(x, z, yaw) {
   const s = Math.sin(yaw);

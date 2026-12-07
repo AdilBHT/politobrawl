@@ -125,20 +125,6 @@ body.carnaval .overlay .subtitle {
   font-weight: 600;
 }
 
-/* Le sous-titre de l'écran titre : un bandeau de papier collé */
-body.carnaval #screen-title .subtitle {
-  display: inline-block;
-  margin-top: 14px;
-  padding: 4px 16px;
-  color: var(--ink);
-  text-shadow: none;
-  font-weight: 800;
-  background: var(--grain), var(--strips), var(--paper);
-  border: 2px solid var(--ink);
-  border-radius: var(--cut2);
-  transform: rotate(-1.5deg);
-  box-shadow: 3px 3px 0 var(--ink);
-}
 
 /* ---------- Boutons : carton peint, découpé aux ciseaux ---------- */
 
@@ -161,11 +147,6 @@ body.carnaval .overlay .choices > button:nth-child(4n + 2) { --tilt: 0.7deg; bor
 body.carnaval .overlay .choices > button:nth-child(4n + 3) { --tilt: -0.4deg; }
 body.carnaval .overlay .choices > button:nth-child(4n + 4) { --tilt: 1deg; border-radius: var(--cut2); }
 
-/* couleurs de gouache différentes pour les boutons principaux */
-body.carnaval #screen-title .choices > button[data-action='vs-cpu'] { background: var(--grain), var(--strips), var(--red); }
-body.carnaval #screen-title .choices > button[data-action='tournament'] { background: var(--grain), var(--strips), #d98a1e; }
-body.carnaval #screen-title .choices > button[data-action='versus'] { background: var(--grain), var(--strips), var(--blue); }
-body.carnaval #screen-title .choices > button[data-action='online'] { background: var(--grain), var(--strips), var(--green); }
 
 body.carnaval .overlay button:hover:not([disabled]),
 body.carnaval .overlay button:focus-visible {
@@ -598,6 +579,196 @@ body.carnaval #net-lag {
       2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink),
       0 3px 0 var(--ink), 3px 0 0 var(--ink), 1px 5px 0 #7a4422, 3px 7px 0 var(--ink);
   }
-  body.carnaval #screen-title .subtitle { margin-top: 6px; padding: 2px 10px; }
   body.carnaval #hud .track { height: 16px; }
+}
+
+/* ---------- Classement mondial (étape 16) : bulletins de vote en papier ---------- */
+
+
+body.carnaval .overlay .ranking-tabs button { background: var(--grain), var(--strips), var(--kraft-dark); }
+body.carnaval .overlay .ranking-tabs button.selected {
+  outline: none;
+  background: var(--grain), var(--strips), var(--red);
+  box-shadow: 4px 4px 0 var(--ink), 0 0 0 3px var(--gold);
+}
+
+body.carnaval .overlay .ranking li {
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+body.carnaval .overlay .ranking li:nth-child(odd) { transform: rotate(-0.3deg); }
+body.carnaval .overlay .ranking li:nth-child(even) { transform: rotate(0.3deg); border-radius: var(--cut); }
+body.carnaval .overlay .ranking li.first {
+  background: var(--grain), #ffe08a;
+  box-shadow: 3px 3px 0 var(--ink), 0 0 0 3px var(--gold);
+}
+body.carnaval .overlay .ranking .face { border: 2px solid var(--ink); }
+body.carnaval .overlay .ranking .bar {
+  background: rgba(42, 26, 20, 0.12);
+  border: 1px solid rgba(42, 26, 20, 0.5);
+  border-radius: 3px 6px 4px 5px;
+}
+body.carnaval .overlay .ranking .bar i { background: repeating-linear-gradient(90deg, #e0a020 0 8px, #f2c440 8px 16px); }
+
+/* Les messages : une bande de papier collée */
+body.carnaval .overlay .result-votes,
+body.carnaval .overlay .ranking-elected,
+body.carnaval .overlay .ranking-mine {
+  display: table;
+  padding: 4px 14px;
+  color: var(--ink);
+  text-shadow: none;
+  font-weight: 800;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-1deg);
+}
+body.carnaval .overlay .ranking-mine { transform: rotate(0.8deg); }
+body.carnaval .overlay .result-votes[hidden],
+body.carnaval .overlay .ranking-elected[hidden],
+body.carnaval .overlay .ranking-mine[hidden] { display: none; }
+body.carnaval .overlay .ranking-rules b { color: var(--gold); }
+
+/* ---------- Écran titre « À la une », écran « Jouer », grand tableau du classement ---------- */
+
+body.carnaval.in-menu #screen-title {
+  background:
+    linear-gradient(90deg, rgba(20, 10, 6, 0) 35%, rgba(20, 10, 6, 0.45) 75%),
+    linear-gradient(rgba(20, 10, 6, 0.35), rgba(20, 10, 6, 0) 22%, rgba(20, 10, 6, 0) 70%, rgba(20, 10, 6, 0.6));
+}
+body.carnaval .overlay.side { background: linear-gradient(90deg, rgba(20, 10, 6, 0) 35%, rgba(20, 10, 6, 0.5) 75%); }
+body.carnaval #screen-title h1.logo { justify-content: flex-start; font-size: clamp(30px, 4vw, 58px); }
+body.carnaval .overlay button.icon { border-radius: 50% 46% 52% 48% / 48% 53% 47% 52%; }
+body.carnaval .overlay button.icon svg { fill: var(--ink); }
+
+/* l'étiquette sous le perso : écharpe tricolore et carton */
+body.carnaval .home-star .sash {
+  padding: 5px 30px;
+  border: 3px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(-2deg);
+  filter: url(#rough);
+  background: linear-gradient(90deg, var(--blue) 0 33.3%, #fffaf0 33.3% 66.6%, var(--red) 66.6%);
+}
+body.carnaval .home-star .sash span { font-family: "Arial Black", "Segoe UI Black", sans-serif; color: var(--ink); text-shadow: 0 0 6px #fffaf0, 0 0 3px #fffaf0, 0 0 2px #fffaf0; }
+body.carnaval .home-star .who {
+  margin-top: -4px;
+  padding: 8px 22px 6px;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(1deg);
+}
+body.carnaval .home-star .who b { font-family: "Arial Black", "Segoe UI Black", sans-serif; }
+body.carnaval .home-star .who small { color: #8a5a10; font-weight: 800; opacity: 1; }
+
+/* panneaux en papier : « À la une », « Jouer », grand tableau */
+body.carnaval .une,
+body.carnaval .overlay.side .panel {
+  position: relative;
+  padding: 14px 18px 12px;
+  color: var(--ink);
+  text-shadow: none;
+  background: var(--grain), var(--strips), var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut);
+  box-shadow: 6px 6px 0 var(--ink);
+  transform: rotate(-0.6deg);
+}
+body.carnaval .une { padding-top: 16px; }
+body.carnaval .une .tag {
+  font-family: "Arial Black", "Segoe UI Black", sans-serif;
+  background: var(--red);
+  border: 3px solid var(--ink);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-3deg);
+}
+body.carnaval .overlay .une h3 { font-family: "Arial Black", "Segoe UI Black", sans-serif; color: var(--ink); text-shadow: none; }
+body.carnaval .overlay button.see { background: var(--grain), var(--strips), var(--blue); }
+body.carnaval .headimg img { filter: drop-shadow(2px 3px 0 rgba(42, 26, 20, 0.45)); }
+body.carnaval .headimg .dot { border-color: var(--ink); }
+body.carnaval .headimg.mystery { color: var(--ink); background: rgba(42, 26, 20, 0.12); opacity: 1; }
+body.carnaval .podium .block { border: 3px solid var(--ink); background: var(--grain), var(--strips), #c9c2b5; color: var(--ink); }
+body.carnaval .podium .block b { font-family: "Arial Black", sans-serif; }
+body.carnaval .podium .s1 .block { background: var(--grain), repeating-linear-gradient(-12deg, #f2c440 0 14px, #e0a020 14px 28px); }
+body.carnaval .podium .s3 .block { background: var(--grain), var(--strips), #d79a6a; }
+body.carnaval .trophy.won { background: radial-gradient(circle, rgba(242, 196, 64, 0.9) 55%, transparent 58%); }
+
+/* la médaille de carton du compte à rebours */
+body.carnaval .clock {
+  background: var(--grain), var(--strips), var(--ink);
+  border: 3px solid var(--gold);
+  border-radius: var(--cut2);
+  box-shadow: 3px 3px 0 rgba(42, 26, 20, 0.6);
+  transform: rotate(2deg);
+  text-shadow: none;
+}
+body.carnaval .clock b { font-family: "Arial Black", "Segoe UI Black", sans-serif; color: #fffaf0; }
+body.carnaval .clock.mini { border-width: 2px; }
+body.carnaval .clock.hurry { border-color: var(--red); }
+
+/* les gros boutons */
+body.carnaval .overlay button.cta {
+  font-family: "Arial Black", "Segoe UI Black", sans-serif;
+  background: var(--grain), var(--strips), var(--red);
+  --tilt: -0.8deg;
+  animation: cta-breathe 2.4s ease-in-out infinite;
+}
+@keyframes cta-breathe { 50% { filter: brightness(1.1); } }
+body.carnaval .overlay button.m-online { background: var(--grain), var(--strips), var(--green); --tilt: -0.5deg; }
+body.carnaval .overlay button.m-versus { background: var(--grain), var(--strips), var(--blue); --tilt: 0.6deg; }
+
+/* « Jouer » */
+body.carnaval .overlay .modes h2 { text-align: left; }
+body.carnaval .overlay button.m-cpu { background: var(--grain), var(--strips), var(--red); }
+body.carnaval .overlay button.m-tour { background: var(--grain), var(--strips), #d98a1e; }
+body.carnaval .overlay button.m-career { background: var(--grain), var(--strips), var(--violet); }
+body.carnaval .overlay.side .back,
+body.carnaval .overlay.side .back-link { color: var(--ink); text-shadow: none; border-color: rgba(42, 26, 20, 0.6); }
+body.carnaval .mode .soon { font-family: "Arial Black", sans-serif; border: 2px solid var(--ink); }
+
+/* le grand tableau : bandes de papier peintes */
+body.carnaval .overlay.side .subtitle,
+body.carnaval .overlay.side .online-note,
+body.carnaval .overlay.side label,
+body.carnaval #screen-ranking .ranking-rules { color: var(--ink); text-shadow: none; }
+body.carnaval #screen-ranking .ranking-rules b { color: #8a5a10; }
+body.carnaval .chart .bar {
+  background: var(--grain), var(--strips), var(--c);
+  border-color: var(--ink);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25), inset -4px 0 0 rgba(0, 0, 0, 0.15);
+}
+body.carnaval .chart .col.first .bar { background: var(--grain), repeating-linear-gradient(-12deg, #f2c440 0 14px, #e0a020 14px 28px); }
+body.carnaval .chart .n { font-family: "Arial Black", "Segoe UI Black", sans-serif; text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+body.carnaval .chart .rank { font-family: "Arial Black", sans-serif; background: var(--ink); }
+body.carnaval .chart .col.first .rank { background: var(--gold); color: var(--ink); }
+
+/* le bandeau « en direct » */
+body.carnaval #screen-title .ticker { background: var(--grain), #fffaf0; border-top: 3px solid var(--ink); color: var(--ink); }
+body.carnaval .ticker .live { font-family: "Arial Black", "Segoe UI Black", sans-serif; background: var(--red); border-right: 3px solid var(--ink); }
+body.carnaval .ticker .sep { color: var(--red); }
+body.carnaval #screen-title .disclaimer { color: var(--paper); opacity: 1; font-weight: 700; text-shadow: 0 1px 0 var(--ink), 0 0 4px var(--ink); }
+
+@media (max-height: 500px) {
+  body.carnaval .home-star .sash { padding: 2px 16px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
+  body.carnaval .home-star .who { padding: 3px 12px 2px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
+  body.carnaval .une,
+  body.carnaval .overlay.side .panel { padding: 6px 10px; border-width: 2px; box-shadow: 4px 4px 0 var(--ink); }
+  body.carnaval .une { padding-top: 12px; }
+  body.carnaval .une .tag { border-width: 2px; }
+  body.carnaval .podium .block { border-width: 2px; }
+  body.carnaval .clock { border-width: 2px; }
+  body.carnaval #screen-title .ticker { border-top-width: 2px; }
+  body.carnaval #screen-title h1.logo { font-size: 28px; }
 }

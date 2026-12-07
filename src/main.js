@@ -32,6 +32,7 @@ import { createPropsView } from './render/propsView.js';
 import { createProps, PICKUPS } from './game/props.js';
 import { createEffects } from './render/effects.js';
 import { createPortraits } from './render/portraits.js';
+import { createMenuStage, STAGE_ARENA } from './render/menuStage.js';
 import { CHARACTERS } from './fighters/characters.js';
 import { createSound } from './audio/sound.js';
 import { createHud } from './ui/hud.js';
@@ -43,6 +44,7 @@ import { createSettings } from './ui/settings.js';
 import { createPlaytest } from './dev/playtest.js';
 import { ARENAS, randomArena } from './render/arenas.js';
 import { createOnline, normalizeCode } from './net/online.js';
+import { niveauQuiCompte, envoyerMatch, hasard, VOIX } from './net/classement.js';
 import {
   serializeFighter,
   applyFighter,
@@ -65,7 +67,7 @@ setupFullscreen();
 applyCarnivalUi(); // interface en carton peint (style carnaval)
 
 const view = createScene(document.getElementById('game'));
-view.setArena('hemicycle');
+view.setArena(STAGE_ARENA); // (l'écran titre se passe sur le Plateau Télé)
 const controls = createInput();
 const hud = createHud();
 const coach = createCoach(); // conseils du mode Entraînement
@@ -162,6 +164,7 @@ const game = {
   cueSound: false, // petit son au bon moment pour esquiver (Entraînement et Stagiaire)
   cueOpen: false, // le bon moment avait-il déjà commencé ? (pour ne jouer le son qu'une fois)
   localSide: 0, // côté du joueur de cet appareil (en ligne, l'invité joue à droite = 1)
+  matchKey: null, // en ligne : numéro du match, le même chez les deux joueurs (classement)
 };
 let nextProjectileId = 1;
 
@@ -222,6 +225,7 @@ const match = createMatch({
   },
   onMatchOver(winner) {
     playtest.matchOver(winner);
+    if (game.mode !== 'online') countVotes(winner);
     if (game.mode === 'online') {
       emit('matchOver', winner);
       onlineMatchOver(winner);
@@ -253,11 +257,44 @@ function onlineMatchOver(winner) {
   const won = winner === game.localSide;
   sound.play(won ? 'victory' : 'defeat');
   menus.showResult(winner === -1 ? 'MATCH NUL' : won ? 'VICTOIRE !' : 'DÉFAITE…');
+  countVotes(winner);
 }
 
+// --- Classement mondial : un vrai match gagné rapporte des voix au perso joué ---
+// (Député 1, Président 2, en ligne 3 ; la défaite est comptée sans voix, pour le % de victoires)
+let voteSeq = 0; // (une réponse lente du serveur ne doit pas s'afficher sur le match suivant)
+function countVotes(winner) {
+  const seq = ++voteSeq;
+  const niveau = niveauQuiCompte(game.mode, opponentBrain?.level);
+  const me = game.localSide === 0 ? player : rival;
+  const them = game.localSide === 0 ? rival : player;
+  if (winner === -1) return menus.showVotes(null); // match nul : rien
+  if (!niveau) {
+    // Contre le Stagiaire : on explique comment gagner des voix (seulement en solo)
+    const hint = winner === 0 && game.mode === 'cpu' && niveauQuiCompte('cpu', 'medium');
+    return menus.showVotes(hint ? { etat: 'astuce' } : null);
+  }
+  if (niveau === 'online' && !game.matchKey) return menus.showVotes(null);
+  const gagne = winner === game.localSide;
+  const info = { perso: me.char.id, nom: me.char.name, gagne, voix: gagne ? VOIX[niveau] : 0 };
+  menus.showVotes({ ...info, etat: 'envoi' });
+  envoyerMatch({ perso: me.char.id, adversaire: them.char.id, niveau, gagne, cle: niveau === 'online' ? game.matchKey : undefined })
+    .then((r) => seq === voteSeq && menus.showVotes({ ...info, ...r }));
+}
+
+// Le plateau de l'écran titre : un seul perso (le perso « du moment »), les combattants sont cachés.
+const stage = createMenuStage(view);
+function setStage(on) {
+  if (on) stage.enter();
+  else stage.leave();
+  playerView.setVisible(!on);
+  rivalView.setVisible(!on);
+}
+
+const startParams = new URLSearchParams(location.search);
 const menus = createMenus({
   // Lance un match avec les réglages choisis dans les menus.
-  onStart({ mode, level, p1, p2, arena, roundName }) {
+  onStart({ mode, level, p1, p2, arena, roundName, cle }) {
     const c1 = getCharacter(p1);
     const c2 = getCharacter(p2);
     setCharacter(player, c1);
@@ -272,6 +309,7 @@ const menus = createMenus({
     rivalView.setMarker(twoHumans ? 0xd8343a : null);
     game.mode = mode;
     game.localSide = mode === 'online' && online.role === 'guest' ? 1 : 0;
+    game.matchKey = mode === 'online' && typeof cle === 'string' && /^[a-z0-9]{8,40}$/.test(cle) ? cle : null;
     controls.setMode(mode === 'versus' ? 'versus' : 'solo');
     document.body.classList.toggle('versus', mode === 'versus');
     document.body.classList.toggle('online', mode === 'online');
@@ -366,6 +404,10 @@ const menus = createMenus({
   onlineRematch: () => onlineRematch(),
   onlineReselect: () => onlineReselect(),
   settings,
+  stage,
+  onStage: setStage,
+  // pas de dévoilement des résultats en arrivant par un lien d'invitation, ni en mode test
+  weeklyReveal: !startParams.has('salon') && !startParams.has('test'),
 });
 
 // Caméra épaule : seulement quand on joue seul sur l'écran (solo ou en ligne).
@@ -897,7 +939,7 @@ const online = createOnline({
         break;
       case 'start': // l'hôte lance le combat (chez l'invité)
         if (online.role === 'guest') {
-          menus.startOnline({ mode: 'online', p1: getCharacter(m.p1).id, p2: getCharacter(m.p2).id, arena: randomArenaOr(m.arena) });
+          menus.startOnline({ mode: 'online', p1: getCharacter(m.p1).id, p2: getCharacter(m.p2).id, arena: randomArenaOr(m.arena), cle: m.cle });
         }
         break;
       case 'rematch':
@@ -980,7 +1022,8 @@ function onlinePick(id) {
 // Chez l'hôte : quand les deux ont choisi, on lance le combat.
 function maybeStartOnline() {
   if (online.role !== 'host' || !lobby.myPick || !lobby.theirPick) return;
-  const settings = { mode: 'online', p1: lobby.myPick, p2: lobby.theirPick, arena: randomArena().id };
+  // (cle : numéro du match, envoyé par les deux joueurs au classement pour qu'il le confirme)
+  const settings = { mode: 'online', p1: lobby.myPick, p2: lobby.theirPick, arena: randomArena().id, cle: hasard(16) };
   Object.assign(lobby, { myRematch: false, theirRematch: false });
   online.send({ t: 'start', ...settings });
   menus.startOnline(settings);
@@ -1035,13 +1078,15 @@ function render(alpha) {
       }
     : null;
 
+  // Les deux combattants : la caméra télé monte quand l'un cache l'autre
+  const pair = [shown(player), shown(rival)];
   if (game.inMatch) {
     if (game.superUser) {
       // Lancement d'un super : la caméra se rapproche de celui qui le lance.
-      view.followCamera(game.superUser.pos, dt * 2, 0.75, over);
+      view.followCamera(game.superUser.pos, dt * 2, 0.75, over, pair);
     } else if (game.slowmo > 0 && game.koTarget) {
       // K.O. : la caméra suit le perso qui tombe, un peu plus près.
-      view.followCamera(game.koTarget.pos, dt, 0.8, over);
+      view.followCamera(game.koTarget.pos, dt, 0.8, over, pair);
     } else {
       // Normal : on vise le milieu des deux combattants. De près, la caméra s'approche
       // (pour bien voir les coups venir) ; s'ils sont loin, elle recule.
@@ -1049,10 +1094,12 @@ function render(alpha) {
       const dist = Math.hypot(player.pos.x - rival.pos.x, player.pos.z - rival.pos.z);
       const zoom = Math.max(0.66, Math.min(1.25, 0.66 + (dist - 1.5) * 0.09)) * (game.slowmo > 0 ? 0.85 : 1);
       const middle = { x: (player.pos.x + rival.pos.x) / 2, z: (player.pos.z + rival.pos.z) / 2 };
-      view.followCamera(middle, dt, zoom, over);
+      view.followCamera(middle, dt, zoom, over, pair);
     }
+  } else if (stage.active) {
+    stage.update(dt); // écran titre : le perso du moment sur le plateau
   } else {
-    view.orbitCamera(dt); // menus : la caméra tourne autour de l'arène
+    view.orbitCamera(dt); // choix du perso et de l'arène : la caméra tourne autour de l'arène
   }
   projectileView.update(projectiles, alpha);
   effects.update(dt, view.camera);
@@ -1081,4 +1128,4 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Pour les tests depuis la console du navigateur.
-window.__game = { player, rival, game, match, menus, sound, effects, view, controls, props, online, net: { snapshotQueue, guestInputs, lobby } };
+window.__game = { player, rival, game, match, menus, stage, sound, effects, view, controls, props, online, net: { snapshotQueue, guestInputs, lobby } };
